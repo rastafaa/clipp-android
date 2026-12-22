@@ -190,8 +190,4 @@ private struct ClipIcon: View {
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
-
-private extension WidgetClip {
-    var title: String { kind == .image ? "Image" : preview }
-}
 #endif

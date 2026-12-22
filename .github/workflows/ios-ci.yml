@@ -149,7 +149,7 @@ jobs:
 
       - name: Take screenshots
         if: matrix.sdk == 'simulator'
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: |
           xcrun simctl list devices available
           duo=()

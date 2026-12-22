@@ -10,5 +10,14 @@ extension WidgetClip {
         }
     }
 
+    // Links go without their scheme: there's little room.
+    var title: String {
+        switch kind {
+        case .image: "Image"
+        case .link: preview.replacing(#/^https?://(www\.)?/#, with: "")
+        case .text, .privateText: preview
+        }
+    }
+
     var thumbnailImage: UIImage? { thumbnail.flatMap(UIImage.init(data:)) }
 }

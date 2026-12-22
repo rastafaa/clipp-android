@@ -107,11 +107,6 @@ private struct ClipCard: View {
 
     private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-    // The scheme would take up a line of its own.
-    private var preview: String {
-        clip.kind == .link ? clip.preview.replacing(#/^https?://(www\.)?/#, with: "") : clip.preview
-    }
-
     var body: some View {
         Group {
             if let feedback {
@@ -128,7 +123,7 @@ private struct ClipCard: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(preview)
+                    Text(clip.title)
                         .font(.footnote)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)

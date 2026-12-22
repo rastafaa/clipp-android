@@ -35,12 +35,7 @@ struct ContentView: View {
 
     // Regular width is an unfolded iPhone Duo, an iPad, or a large iPhone on its side.
     // Open items then get their own pane instead of a sheet.
-    private var isWide: Bool {
-        if #available(iOS 17.0, *) {
-            return horizontalSizeClass == .regular
-        }
-        return false
-    }
+    private var isWide: Bool { horizontalSizeClass == .regular }
 
     var body: some View {
         layout
@@ -111,27 +106,24 @@ struct ContentView: View {
 
     // MARK: Layout
 
-    // One split view for both sizes, so folding and unfolding keep the list where it was.
-    @ViewBuilder
+    // Not a NavigationSplitView: iOS 27 floats its list over the open item in portrait.
+    // The list is the same view in both sizes, so folding and unfolding keep it where it was.
     private var layout: some View {
-        if #available(iOS 17.0, *) {
-            NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: .constant(.sidebar)) {
-                mainColumn
-                    .toolbar(removing: .sidebarToggle)
-                    .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
-            } detail: {
-                NavigationStack {
-                    if isWide {
-                        detailPane
-                    }
-                }
-            }
-            .navigationSplitViewStyle(.balanced)
-        } else {
+        HStack(spacing: 0) {
             NavigationStack {
                 mainColumn
             }
+            .frame(maxWidth: isWide ? 380 : .infinity)
+
+            if isWide {
+                Divider()
+                    .ignoresSafeArea()
+                NavigationStack {
+                    detailPane
+                }
+            }
         }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
     private var mainColumn: some View {
