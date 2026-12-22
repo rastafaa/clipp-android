@@ -31,6 +31,8 @@ NS_SWIFT_NAME(ClipboardActivityItem)
 
 @property(nonatomic, copy, readonly) NSString* identifier;
 @property(nonatomic, assign, readonly) unsigned long long activityItemID;
+// The item's identity across the whole mesh, in hex. `identifier` is only this process's.
+@property(nonatomic, copy, readonly) NSString* eventGuid;
 @property(nonatomic, copy, readonly) NSString* deviceName;
 @property(nonatomic, copy, readonly) NSDate* timestamp;
 @property(nonatomic, assign, readonly) CLPClipboardDirection direction;
@@ -53,6 +55,7 @@ NS_SWIFT_NAME(ClipboardActivityItem)
 
 - (instancetype)initWithActivityItemID:(unsigned long long)activityItemID
                             identifier:(NSString*)identifier
+                             eventGuid:(NSString*)eventGuid
                             deviceName:(NSString*)deviceName
                              timestamp:(NSDate*)timestamp
                              direction:(CLPClipboardDirection)direction
@@ -75,6 +78,14 @@ NS_SWIFT_NAME(ClipboardActivityBridge)
 + (NSArray<CLPClipboardActivityItem*>*)recentItems NS_SWIFT_NAME(recentItems());
 + (BOOL)copyItem:(CLPClipboardActivityItem*)item
            error:(NSError**)error NS_SWIFT_NAME(copy(_:));
+// Copies an item a widget row points at, from the history or, if it hasn't synced to the
+// app yet, from what the widget fetched. Returns the item's `identifier`.
++ (nullable NSString*)copyEventGuid:(NSString*)eventGuid
+                              error:(NSError**)error NS_SWIFT_NAME(copy(eventGuid:));
+#if DEBUG
+// Fills the history with sample items, for screenshots.
++ (void)addDemoItems;
+#endif
 
 @end
 

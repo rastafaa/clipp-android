@@ -38,6 +38,7 @@
 // here the usual include-the-cpp way.
 #include "../../../src/ClipboardActivityDisplay.cpp"
 #include "../../../src/ClippGlyphBadge.mm"
+#include "../../Shared/WidgetStash.h"
 
 extern Settings g_settings;
 extern KeyManager g_keyManager;
@@ -491,7 +492,8 @@ NSString* PasteboardTypeForClippImageFormat(uint32_t formatId) {
 
 CLPClipboardActivityItem* MakeClipboardActivityItem(const ClipboardActivityItemHeader& header) {
     const auto display = g_clipboardActivityStore.DisplayItem(header.id);
-    if (!display) {
+    const auto payload = g_clipboardActivityStore.PayloadReference(header.id);
+    if (!display || !payload) {
         return nil;
     }
 
@@ -504,6 +506,7 @@ CLPClipboardActivityItem* MakeClipboardActivityItem(const ClipboardActivityItemH
     NSString* detailText = ToNSString(display->detailText);
     return [[CLPClipboardActivityItem alloc] initWithActivityItemID:header.id
                                                         identifier:ActivityIdentifier(header.id)
+                                                         eventGuid:WidgetStash::GuidHex(payload->meta.eventGuid)
                                                         deviceName:ToNSString(display->deviceName)
                                                          timestamp:ToNSDate(display->eventTimestamp)
                                                          direction:ToBridgeDirection(display->direction)
@@ -745,6 +748,7 @@ uint64_t CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload> paylo
 
 - (instancetype)initWithActivityItemID:(unsigned long long)activityItemID
                             identifier:(NSString*)identifier
+                             eventGuid:(NSString*)eventGuid
                             deviceName:(NSString*)deviceName
                              timestamp:(NSDate*)timestamp
                              direction:(CLPClipboardDirection)direction
@@ -760,6 +764,7 @@ uint64_t CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload> paylo
     if (self) {
         _activityItemID = activityItemID;
         _identifier = [identifier copy];
+        _eventGuid = [eventGuid copy];
         _deviceName = [deviceName copy];
         _timestamp = [timestamp copy];
         _direction = direction;
@@ -796,6 +801,74 @@ uint64_t CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload> paylo
 
 @end
 
+namespace {
+
+// Makes a stored item the current clipboard here and on every peer. Returns its id in
+// the activity store, or 0 with `error` set.
+uint64_t ReshareItem(const std::shared_ptr<const ClipboardPayload>& payload, NSError** error) {
+    if (!payload) {
+        AssignError(error, kClippClipboardActivityErrorBase + 2, @"The clipboard item is no longer available.");
+        return 0;
+    }
+
+    // Source-marked-private placeholders carry no content; copying them must
+    // not zap the user's clipboard with empty bytes.
+    if ((payload->meta.flags & NetworkDefs::CLPM_FLAG_SOURCE_MARKED_PRIVATE) != 0
+        && payload->EncodedBytes().empty()) {
+        AssignError(error, kClippClipboardActivityErrorBase + 5, @"This item was marked private and has no copyable content.");
+        return 0;
+    }
+
+    // "Copy" is a RE-SHARE, not a local pasteboard write — mirrors the desktop
+    // ReshareActivityItem exactly: clone the stored payload with the SAME
+    // eventGuid and origin (the item is never re-attributed), bump the
+    // timestamp strictly past the stored stamp so every store — ours included —
+    // relocates it to the top (guid dedup + newer-ts rule), clear the transport
+    // flags (this is a live event), keep the privacy marker. Broadcasting
+    // immediately also arms every peer's hash guard with this content, closing
+    // the race where macOS Universal Clipboard re-publishes the phone's
+    // pasteboard write and a Mac would otherwise ingest it as a fresh
+    // Mac-originated copy (the Mac watcher now also skips UC pasteboards
+    // outright — see platform/macos/Clipboard.mm).
+    auto clone = std::make_shared<ClipboardPayload>();
+    clone->meta = payload->meta;
+    clone->meta.flags &= ~(NetworkDefs::CLPM_FLAG_SYNC_REPLAY | NetworkDefs::CLPM_FLAG_RELAY);
+    const uint64_t nowMs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    clone->meta.timestamp = (std::max)(nowMs, payload->meta.timestamp + 1);
+    clone->SetEncodedBytes(std::vector<unsigned char>(payload->EncodedBytes()));
+
+    const uint64_t itemID = CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload>(std::move(clone)));
+    CLPIOSDisarmRegisterUndo();  // a re-share is a mutation: a lit Undo would mislead
+    return itemID;
+}
+
+std::shared_ptr<const ClipboardPayload> FindInHistory(NSString* eventGuid) {
+    for (const ClipboardActivityItemHeader& header : g_clipboardActivityStore.Snapshot()) {
+        auto payload = g_clipboardActivityStore.PayloadReference(header.id);
+        if (payload && [WidgetStash::GuidHex(payload->meta.eventGuid) isEqualToString:eventGuid]) {
+            return payload;
+        }
+    }
+    return nullptr;
+}
+
+std::shared_ptr<const ClipboardPayload> FindInWidgetStash(NSString* eventGuid) {
+    NSString* directory = WidgetStash::Directory();
+    ClipboardPersistence::SealKey key{};
+    if (directory == nil || !WidgetStash::SealKey(key)) {
+        return nullptr;
+    }
+    NSString* path = [directory stringByAppendingPathComponent:[eventGuid stringByAppendingString:@".bin"]];
+    auto payload = std::make_shared<ClipboardPayload>();
+    const auto result = ClipboardPersistence::LoadInboxItemFile(path.UTF8String, key, *payload);
+    sodium_memzero(key.data(), key.size());
+    return result == ClipboardPersistence::LoadResult::Loaded ? payload : nullptr;
+}
+
+}  // namespace
+
 @implementation CLPClipboardActivityBridge
 
 + (NSString*)didChangeNotificationName {
@@ -822,44 +895,60 @@ uint64_t CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload> paylo
         return NO;
     }
 
-    auto payload = g_clipboardActivityStore.PayloadReference(item.activityItemID);
-    if (!payload) {
-        AssignError(error, kClippClipboardActivityErrorBase + 2, @"The clipboard item is no longer available.");
-        return NO;
-    }
-
-    // Source-marked-private placeholders carry no content; copying them must
-    // not zap the user's clipboard with empty bytes.
-    if ((payload->meta.flags & NetworkDefs::CLPM_FLAG_SOURCE_MARKED_PRIVATE) != 0
-        && payload->EncodedBytes().empty()) {
-        AssignError(error, kClippClipboardActivityErrorBase + 5, @"This item was marked private and has no copyable content.");
-        return NO;
-    }
-
-    // "Copy" is a RE-SHARE, not a local pasteboard write — mirrors the desktop
-    // ReshareActivityItem exactly: clone the stored payload with the SAME
-    // eventGuid and origin (the item is never re-attributed), bump the
-    // timestamp strictly past the stored stamp so every store — ours included —
-    // relocates it to the top (guid dedup + newer-ts rule), clear the transport
-    // flags (this is a live event), keep the privacy marker. Broadcasting
-    // immediately also arms every peer's hash guard with this content, closing
-    // the race where macOS Universal Clipboard re-publishes the phone's
-    // pasteboard write and a Mac would otherwise ingest it as a fresh
-    // Mac-originated copy (the Mac watcher now also skips UC pasteboards
-    // outright — see platform/macos/Clipboard.mm).
-    auto clone = std::make_shared<ClipboardPayload>();
-    clone->meta = payload->meta;
-    clone->meta.flags &= ~(NetworkDefs::CLPM_FLAG_SYNC_REPLAY | NetworkDefs::CLPM_FLAG_RELAY);
-    const uint64_t nowMs = static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count());
-    clone->meta.timestamp = (std::max)(nowMs, payload->meta.timestamp + 1);
-    clone->SetEncodedBytes(std::vector<unsigned char>(payload->EncodedBytes()));
-
-    CLPIOSPublishAndBroadcast(std::shared_ptr<const ClipboardPayload>(std::move(clone)));
-    CLPIOSDisarmRegisterUndo();  // a re-share is a mutation: a lit Undo would mislead
-    return YES;
+    return ReshareItem(g_clipboardActivityStore.PayloadReference(item.activityItemID), error) != 0;
 }
+
++ (NSString*)copyEventGuid:(NSString*)eventGuid error:(NSError**)error {
+    auto payload = FindInHistory(eventGuid);
+    if (!payload) {
+        payload = FindInWidgetStash(eventGuid);
+    }
+    const uint64_t itemID = ReshareItem(payload, error);
+    return itemID != 0 ? ActivityIdentifier(itemID) : nil;
+}
+
+#if DEBUG
++ (void)addDemoItems {
+    EnsureClipboardActivityWatcher();
+    HostId localHostID{};
+    g_settings.ensureHostID(localHostID);
+    const HostId otherHostID(HostId::Bytes{ 1 });
+    uint64_t sequence = 0;
+    const uint64_t nowMs = static_cast<uint64_t>(NSDate.date.timeIntervalSince1970 * 1000);
+
+    const auto add = [&](uint32_t format, NSData* data, bool local, uint64_t minutesAgo) {
+        ClipboardPayload payload{};
+        payload.meta.formatId = format;
+        const auto* bytes = static_cast<const unsigned char*>(data.bytes);
+        payload.SetUncompressedBytes(std::vector<unsigned char>(bytes, bytes + data.length));
+        payload.StampOrigin(local ? localHostID : otherHostID, local ? "iPhone" : "MacBook Pro", ++sequence);
+        payload.meta.timestamp = nowMs - minutesAgo * 60000;
+        g_clipboardActivityStore.Add(std::make_shared<const ClipboardPayload>(std::move(payload)));
+    };
+    const auto text = [&](NSString* value, bool local, uint64_t minutesAgo) {
+        NSMutableData* data = [[value dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+        [data increaseLengthBy:1];
+        add(CLIPP_FORMAT_UTF8, data, local, minutesAgo);
+    };
+
+    text(@"Pick up the prints at 4, then call the framer about the walnut samples", true, 48);
+    text(@"https://developer.apple.com/documentation/widgetkit", false, 31);
+    text(@"hunter2-correct-horse", false, 22);
+    const CGRect bounds = CGRectMake(0, 0, 1200, 800);
+    UIImage* image = [[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size]
+        imageWithActions:^(UIGraphicsImageRendererContext* context) {
+            NSArray* colors = @[ (id)UIColor.systemIndigoColor.CGColor, (id)UIColor.systemOrangeColor.CGColor ];
+            CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+            CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, nullptr);
+            CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero,
+                                        CGPointMake(bounds.size.width, bounds.size.height), 0);
+            CGGradientRelease(gradient);
+            CGColorSpaceRelease(space);
+        }];
+    add(CLIPP_FORMAT_PNG, UIImagePNGRepresentation(image), false, 9);
+    text(@"14 Orchard Lane, Springfield", false, 2);
+}
+#endif
 
 @end
 

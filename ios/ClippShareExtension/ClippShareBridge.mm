@@ -12,6 +12,7 @@
 #include "../../src/OneShotPeer.h"
 #include "../../src/Settings.h"
 #include "../../src/platform.h"
+#include "../../src/platform/ios/AppGroup.h"
 #include "../../src/utils_socket.h"
 
 #include <sodium.h>
@@ -115,8 +116,6 @@ bool PayloadFromSharePayload(CLPSharePayload* sharePayload, ClipboardPayload& pa
     return false;
 }
 
-NSString* const kAppGroupIdentifier = @"group.net.clipp.ios";
-
 // <app group>/ShareInbox/<fp8>/ — the extension's ONLY shared write. It never
 // touches the main app's snapshot blobs (the desktop concurrency lesson): one
 // guid-named sealed file per item, atomically renamed into place by the seal
@@ -125,7 +124,7 @@ NSString* const kAppGroupIdentifier = @"group.net.clipp.ios";
 bool InboxDirectoryPath(std::string& outDir) {
     @autoreleasepool {
         NSURL* container = [NSFileManager.defaultManager
-            containerURLForSecurityApplicationGroupIdentifier:kAppGroupIdentifier];
+            containerURLForSecurityApplicationGroupIdentifier:clipp::AppGroupIdentifier()];
         if (container == nil) {
             return false;
         }

@@ -11,7 +11,15 @@ import SwiftUI
 struct ClippApp: App {
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if DemoMode.showsWidget, #available(iOS 17.0, *) {
+                DemoWidgetGallery()
+            } else {
+                ContentView()
+            }
+            #else
             ContentView()
+            #endif
         }
     }
 }

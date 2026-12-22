@@ -22,6 +22,7 @@
 #include "../../../src/Logger.h"
 #include "../../../src/NetworkDefs.h"
 #include "../../../src/platform/DataPaths.h"
+#include "../../../src/platform/ios/AppGroup.h"
 
 #include <algorithm>
 #include <chrono>
@@ -189,8 +190,6 @@ void ActivityDirtyWatcher(const ClipboardActivityUpdate&, void*) {
 
 // ---- share-extension inbox --------------------------------------------------
 
-NSString* const kAppGroupIdentifier = @"group.net.clipp.ios";
-
 // <app group>/ShareInbox/<fp8>/ — group-scoped like every other persisted
 // artifact, so a stash made under one pairing never even gets TRIED against
 // another group's key. The extension writes here (its ONLY shared write); the
@@ -199,7 +198,7 @@ NSString* const kAppGroupIdentifier = @"group.net.clipp.ios";
 bool InboxDirectoryPath(std::string& outDir, bool create) {
     @autoreleasepool {
         NSURL* container = [NSFileManager.defaultManager
-            containerURLForSecurityApplicationGroupIdentifier:kAppGroupIdentifier];
+            containerURLForSecurityApplicationGroupIdentifier:clipp::AppGroupIdentifier()];
         if (container == nil) {
             return false;
         }

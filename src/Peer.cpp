@@ -23,6 +23,7 @@
 #include "utils.h"
 #include "utils_socket.h"
 #include "PeerManager.h"
+#include "RecentBatch.h"
 #include "NetworkRuntime.h"
 #include "RegisterConfig.h"
 #include "RegisterStore.h"
@@ -357,6 +358,32 @@ bool Peer::ConnectSocket() {
 		}
 	}
 
+	return true;
+}
+
+// Replays `items` as history (CLIP + SYNC_REPLAY) and closes the stream with EOSY.
+bool Peer::SendReplay(CryptoChannel& channel, const SocketIoContext& io,
+                      const std::vector<std::shared_ptr<const ClipboardPayload>>& items) {
+	for (const auto& replay : items) {
+		if (!replay) continue;
+		NetworkDefs::ClipboardMessage netMsg = replay->meta;
+		netMsg.flags |= NetworkDefs::CLPM_FLAG_SYNC_REPLAY;
+		NetworkDefs::HostToNetworkClipboardMessage(netMsg);
+		const auto& body = replay->EncodedBytes();
+		if (!channel.SendFrame(io, "CLIP",
+				reinterpret_cast<const unsigned char*>(&netMsg), sizeof(netMsg),
+				body.data(), static_cast<uint32_t>(body.size()))) {
+			log(__FUNCTION__, Logger::Level::Warning, L"Activity-stream replay failed mid-stream.");
+			return false;
+		}
+		ReportTraffic(4 + sizeof(netMsg) + body.size()
+			+ crypto_secretstream_xchacha20poly1305_ABYTES + sizeof(uint32_t), 0);
+	}
+	if (!channel.SendFrame(io, "EOSY")) {
+		log(__FUNCTION__, Logger::Level::Warning, L"Activity-stream replay EOSY send failed.");
+		return false;
+	}
+	ReportTraffic(4 + crypto_secretstream_xchacha20poly1305_ABYTES + sizeof(uint32_t), 0);
 	return true;
 }
 
@@ -781,31 +808,9 @@ void Peer::ThreadProcSend() {
 						L"Activity-stream sync requested; replaying %zu item(s).",
 						replayItems.size());
 
-					bool replayOk = true;
-					for (const auto& replay : replayItems) {
-						if (!replay) continue;
-						NetworkDefs::ClipboardMessage netMsg = replay->meta;
-						netMsg.flags |= NetworkDefs::CLPM_FLAG_SYNC_REPLAY;
-						NetworkDefs::HostToNetworkClipboardMessage(netMsg);
-						const auto& body = replay->EncodedBytes();
-						if (!channel.SendFrame(io, "CLIP",
-								reinterpret_cast<const unsigned char*>(&netMsg), sizeof(netMsg),
-								body.data(), static_cast<uint32_t>(body.size()))) {
-							replayOk = false;
-							break;
-						}
-						ReportTraffic(4 + sizeof(netMsg) + body.size()
-							+ crypto_secretstream_xchacha20poly1305_ABYTES + sizeof(uint32_t), 0);
-					}
-					if (!replayOk) {
-						log(__FUNCTION__, Logger::Level::Warning, L"Activity-stream sync send failed mid-stream.");
+					if (!SendReplay(channel, io, replayItems)) {
 						break;
 					}
-					if (!channel.SendFrame(io, "EOSY")) {
-						log(__FUNCTION__, Logger::Level::Warning, L"Activity-stream sync EOSY send failed.");
-						break;
-					}
-					ReportTraffic(4 + crypto_secretstream_xchacha20poly1305_ABYTES + sizeof(uint32_t), 0);
 				} else if (std::memcmp(frame.data(), "EOSY", 4) == 0) {
 					// Defensive: EOSY shouldn't normally arrive here (we're the
 					// outgoing-direction peer; the requester is on the incoming
@@ -874,8 +879,6 @@ void Peer::ThreadProcRecv() {
 		}
 
 		log(__FUNCTION__, Logger::Level::Info, L"Client connected");
-		NetworkRuntimeNoteAuthenticatedIncoming(remoteHostId, remoteHostNameUtf8, channel.RemoteOsType(),
-			WideToUtf8String(ip()));
 
 		// Activity-stream sync trigger. If this is the first established incoming
 		// peer, ask them for everything we don't have. Tail GUID anchors the
@@ -904,6 +907,11 @@ void Peer::ThreadProcRecv() {
 		// Register anti-entropy with this incoming peer (per-connection, not gated on
 		// firstIncoming): offer our digest so it pushes back anything we lack.
 		SendRegisterSyncOnConnect(channel, io);
+
+		// Connect-back waits for the first PING. A long-lived peer pings the moment it
+		// connects; the iOS widget never does, and it polls from a phone where nothing
+		// is listening — dialing that back would retry forever.
+		bool notedIncoming = false;
 
 		std::vector<unsigned char> frame;
 		while (!stopRequested_.load()) {
@@ -953,6 +961,11 @@ void Peer::ThreadProcRecv() {
 
 			if (std::memcmp(frame.data(), "PING", 4) == 0) {
 				log(__FUNCTION__, Logger::Level::DDebug, L"PING");
+				if (!notedIncoming) {
+					notedIncoming = true;
+					NetworkRuntimeNoteAuthenticatedIncoming(remoteHostId, remoteHostNameUtf8, channel.RemoteOsType(),
+						WideToUtf8String(ip()));
+				}
 				{
 					std::lock_guard<std::mutex> lock(dataMutex_);
 					lastPingReceivedAt_ = std::chrono::steady_clock::now();
@@ -1021,6 +1034,24 @@ void Peer::ThreadProcRecv() {
 						break;
 					}
 				} else if (!channel.SendFrame(io, "NONE")) {
+					break;
+				}
+				continue;
+			}
+
+			if (std::memcmp(frame.data(), "RCNB", 4) == 0) {
+				// A one-shot client (the iOS widget) asking for our newest few items,
+				// images included, within its own size limits. See RecentBatch.h.
+				const auto request = RecentBatch::TryDecode(frame.data() + 4, frame.size() - 4);
+				if (!request) {
+					log(__FUNCTION__, Logger::Level::Warning,
+						L"Rejecting RCNB frame with a %zu byte body.", frame.size() - 4);
+					break;
+				}
+				const std::array<uint8_t, 16> zero{};
+				const auto items = RecentBatch::Select(
+					g_clipboardActivityStore.ItemsSince(zero, g_settings.clipboardSyncMaxItems()), *request);
+				if (!SendReplay(channel, io, items)) {
 					break;
 				}
 				continue;

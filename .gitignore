@@ -115,3 +115,6 @@ compile_commands.json
 *.diff
 .claude/
 handoff.md
+
+# Personal signing identity for the iOS app
+ios/Config/Identity.local.xcconfig

@@ -1,4 +1,5 @@
 #include "../../Settings.h"
+#include "AppGroup.h"
 
 #ifdef __APPLE__
 
@@ -12,13 +13,12 @@
 namespace {
 constexpr wchar_t kIOSHostIDName[] = L"HostID";
 static const CFStringRef kIOSHostIDService = CFSTR("net.clipp.ios.host");
-static NSString* const kIOSAppGroupIdentifier = @"group.net.clipp.ios";
 
 static NSUserDefaults* GetSettingsStore() {
     static NSUserDefaults* store = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        store = [[NSUserDefaults alloc] initWithSuiteName:kIOSAppGroupIdentifier];
+        store = [[NSUserDefaults alloc] initWithSuiteName:clipp::AppGroupIdentifier()];
         if (store == nil) {
             store = [NSUserDefaults standardUserDefaults];
         }

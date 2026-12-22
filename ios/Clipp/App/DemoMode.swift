@@ -1,0 +1,57 @@
+//
+//  DemoMode.swift
+//  Clipp
+//
+//  Debug builds launched with -ClippDemo show sample items instead of the setup
+//  screen, and with -ClippDemoWidget the widget's layouts. CI takes its screenshots
+//  this way.
+//
+
+#if DEBUG
+import SwiftUI
+import WidgetKit
+
+enum DemoMode {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-ClippDemo")
+    static let showsWidget = ProcessInfo.processInfo.arguments.contains("-ClippDemoWidget")
+}
+
+@available(iOS 17.0, *)
+struct DemoWidgetGallery: View {
+    @State private var snapshot = WidgetSnapshot()
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                widget(.systemSmall, width: 170, height: 170)
+                widget(.systemMedium, width: 364, height: 170)
+                widget(.systemLarge, width: 364, height: 382)
+            }
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(.systemGray3))
+        .task {
+            ClipboardActivityBridge.addDemoItems()
+            WidgetPublisher().publish(
+                ClipboardActivityBridge.recentItems().sorted { $0.timestamp > $1.timestamp },
+                from: .complete
+            )
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            snapshot = WidgetSnapshot.load()
+        }
+    }
+
+    private func widget(_ family: WidgetFamily, width: CGFloat, height: CGFloat) -> some View {
+        ClipsWidgetView(snapshot: snapshot, family: family) {
+            Image(systemName: "arrow.clockwise")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+        }
+        .padding(16)
+        .frame(width: width, height: height)
+        .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+#endif

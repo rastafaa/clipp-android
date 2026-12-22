@@ -171,4 +171,68 @@ std::optional<MDNSDiscovery::DiscoveredPeer> RelayPayloads(
     return via;
 }
 
+RecentFetch FetchRecent(
+    const RecentBatch::Request& request,
+    const HostId& localHostId,
+    const std::string& localHostName,
+    std::chrono::milliseconds browseFor,
+    std::chrono::milliseconds ioIdleTimeout,
+    const std::function<void(ClipboardPayload&&)>& onItem) {
+    RecentFetch result = RecentFetch::Unreachable;
+    MDNSDiscovery::BrowseStream(browseFor, /*includeSelf=*/false,
+        [&](const MDNSDiscovery::DiscoveredPeer& peer) -> bool {
+            OneShotPeer connection;
+            if (!connection.Connect(peer.ip, peer.port, localHostId, localHostName, peer.hostId,
+                                    kConnectTimeout, ioIdleTimeout)) {
+                return true;  // unreachable; try the next peer
+            }
+            const uint8_t caps = connection.RemoteCaps()[0];
+            const bool batch = (caps & CryptoChannel::CAP0_SERVES_RECENT_BATCH) != 0;
+            if (batch) {
+                const auto body = RecentBatch::Encode(request);
+                if (!connection.SendFrame("RCNB", body.data(), static_cast<uint32_t>(body.size()))) {
+                    return true;
+                }
+            } else if ((caps & CryptoChannel::CAP0_SERVES_RECENT) == 0 || !connection.SendFrame("RCNT")) {
+                return true;
+            }
+
+            std::vector<unsigned char> frame;
+            while (connection.RecvFrame(frame)) {
+                if (frame.size() < 4) {
+                    return true;
+                }
+                if (std::memcmp(frame.data(), "CLIP", 4) == 0) {
+                    ClipboardPayload payload;
+                    if (!ClipboardWire::TryDecodeClipboardFrame(frame, payload)) {
+                        return true;
+                    }
+                    onItem(std::move(payload));
+                    if (!batch) {
+                        result = RecentFetch::Newest;
+                        return true;  // one item is all it can give; keep looking for a batch peer
+                    }
+                } else if (std::memcmp(frame.data(), "NONE", 4) == 0) {
+                    if (!batch) {
+                        result = RecentFetch::Newest;
+                        return true;
+                    }
+                } else if (std::memcmp(frame.data(), "EOSY", 4) == 0) {
+                    if (batch) {
+                        result = RecentFetch::Batch;
+                        return false;
+                    }
+                } else if (std::memcmp(frame.data(), "SYNC", 4) == 0) {
+                    // The daemon asks every fresh peer for history; we have none to offer.
+                    if (!connection.SendFrame("EOSY")) {
+                        return true;
+                    }
+                }
+                // Anything else (RSYN, REGW, ...) is mesh crosstalk.
+            }
+            return true;
+        });
+    return result;
+}
+
 }  // namespace OneShot

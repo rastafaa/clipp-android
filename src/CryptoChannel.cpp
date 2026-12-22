@@ -157,6 +157,7 @@ namespace {
         // the iOS share extension) simply never get asked.
         CryptoChannel::Caps caps{};
         caps[0] |= CryptoChannel::CAP0_SERVES_RECENT;
+        caps[0] |= CryptoChannel::CAP0_SERVES_RECENT_BATCH;
 #if CLIPP_SERVES_NETMAP
         // Wider than the registers gate: the iOS app also has g_peerDisplay and
         // a listener, so it serves its connection table too (see RegisterConfig.h).

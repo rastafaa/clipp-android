@@ -16,6 +16,7 @@ add_executable(clipp-tests
     test_register_persistence.cpp
     test_clipboard_persistence.cpp
     test_clipboard_activity_store.cpp
+    test_recent_batch.cpp
     test_popup_model.cpp
     test_defensive_log_throttle.cpp
     test_peer_limits.cpp

@@ -12,7 +12,6 @@
 import SwiftUI
 import Combine
 import UIKit
-import ImageIO
 
 // MARK: - Model
 
@@ -96,20 +95,24 @@ final class RegistersViewModel: ObservableObject {
         }
     }
 
-    func rename(_ item: RegisterRowItem, to newName: String) {
+    // Returns the register's name afterwards.
+    @discardableResult
+    func rename(_ item: RegisterRowItem, to newName: String) -> String {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
             .precomposedStringWithCanonicalMapping   // NFC, like the desktop editor
-        guard trimmed != item.name else { return }
+        guard trimmed != item.name else { return item.name }
         guard RegisterBridge.isValidName(trimmed) else {
             errorMessage = "That name isn't valid. Use up to 64 characters, and avoid slashes, ?, and *."
-            return
+            return item.name
         }
         do {
             try RegisterBridge.rename(from: item.name, to: trimmed)
             refresh()
             revealName = trimmed
+            return trimmed
         } catch {
             errorMessage = error.localizedDescription
+            return item.name
         }
     }
 
@@ -156,8 +159,10 @@ final class RegistersViewModel: ObservableObject {
 
 struct RegistersView: View {
     @ObservedObject var model: RegistersViewModel
+    @Binding var inspectedName: String?
+    // The register open beside the list, on wide screens.
+    let highlightedName: String?
 
-    @State private var inspected: RegisterRowItem?
     @State private var renameTarget: RegisterRowItem?
     @State private var renameText = ""
 
@@ -174,12 +179,12 @@ struct RegistersView: View {
                             RegisterRowView(item: item, isCopied: model.copiedName == item.name)
                                 .id(item.id)
                                 .listRowBackground(
-                                    model.revealName == item.name
+                                    model.revealName == item.name || highlightedName == item.name
                                         ? Color.accentColor.opacity(0.16)
                                         : Color(.secondarySystemGroupedBackground)
                                 )
                                 .contentShape(Rectangle())
-                                .onTapGesture { inspected = item }
+                                .onTapGesture { inspectedName = item.name }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                     Button(role: .destructive) {
                                         model.delete(item)
@@ -208,9 +213,6 @@ struct RegistersView: View {
                     }
                 }
             }
-        }
-        .sheet(item: $inspected) { item in
-            RegisterInspectSheet(item: item, model: model)
         }
         .alert("Rename Register", isPresented: renameIsPresented) {
             TextField("Register name", text: $renameText)
@@ -345,90 +347,108 @@ private struct RegisterRowView: View {
     }
 }
 
-// MARK: - Detail sheet
+// MARK: - Detail
 
-private struct RegisterInspectSheet: View {
+// An open register: a sheet on a narrow screen, the right-hand pane on a wide one.
+struct RegisterInspector: View {
     let item: RegisterRowItem
+    let isSheet: Bool
     @ObservedObject var model: RegistersViewModel
+    let onRenamed: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var imageSaver = ImageSaver()
     @State private var renaming = false
     @State private var renameText = ""
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 8) {
-                        Text(RegisterFormat.relativeAge(item.touched))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if item.isPrivate {
-                            Text(CLP_UI_PRIVATE_BADGE)
-                                .font(.caption2)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
-                                .background(Capsule().fill(Color.orange.opacity(0.18)))
-                        }
-                    }
+        if isSheet {
+            NavigationStack { content }
+                .presentationDetents([.medium, .large])
+        } else {
+            content
+        }
+    }
 
-                    RegisterValueView(item: item)
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 8) {
+                    Text(RegisterFormat.relativeAge(item.touched))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if item.isPrivate {
+                        Text(CLP_UI_PRIVATE_BADGE)
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.18)))
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+
+                RegisterValueView(item: item)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(item.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(item.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isSheet {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        RegisterActionButtons(
-                            item: item,
-                            model: model,
-                            onRename: {
-                                renameText = item.name
-                                renaming = true
-                            },
-                            afterAction: { dismiss() }
-                        )
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
             }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    model.makeCurrent(item)
-                    dismiss()
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if let data = item.imageData {
+                    ShareImageButton(data: data)
+                }
+                Menu {
+                    RegisterActionButtons(
+                        item: item,
+                        model: model,
+                        onRename: {
+                            renameText = item.name
+                            renaming = true
+                        },
+                        afterAction: closeSheet
+                    )
                 } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Capsule(style: .continuous).fill(Color.clippInkRegisters))
+                    Image(systemName: "ellipsis.circle")
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-            }
-            .alert("Rename Register", isPresented: $renaming) {
-                TextField("Register name", text: $renameText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Cancel", role: .cancel) {}
-                Button("Rename") {
-                    model.rename(item, to: renameText)
-                    dismiss()
-                }
-            } message: {
-                Text("Choose a new name for this register.")
             }
         }
-        .presentationDetents([.medium, .large])
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            InspectorActionBar(
+                isCopied: model.copiedName == item.name,
+                onCopy: {
+                    model.makeCurrent(item)
+                    closeSheet()
+                },
+                isSaved: imageSaver.savedID == item.name,
+                onSaveImage: item.imageData.map { data in { imageSaver.save(data, id: item.name) } }
+            )
+        }
+        .imageSaverAlert(imageSaver)
+        .alert("Rename Register", isPresented: $renaming) {
+            TextField("Register name", text: $renameText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") {
+                onRenamed(model.rename(item, to: renameText))
+                closeSheet()
+            }
+        } message: {
+            Text("Choose a new name for this register.")
+        }
+    }
+
+    private func closeSheet() {
+        if isSheet {
+            dismiss()
+        }
     }
 }
 
@@ -437,10 +457,9 @@ private struct RegisterValueView: View {
 
     var body: some View {
         if item.isBinary {
-            if let data = item.imageData, let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
+            if let data = item.imageData {
+                ClipImageView(id: "register \(item.name) \(item.touched.timeIntervalSince1970)",
+                              data: data, maxPixelSize: 2400, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 Label("Image preview unavailable", systemImage: "photo")
@@ -535,10 +554,4 @@ enum RegisterFormat {
     static func relativeAge(_ date: Date) -> String {
         relativeFormatter.localizedString(for: date, relativeTo: Date())
     }
-}
-
-extension Color {
-    // Same ink as the clipboard Send capsule (that one is file-private in
-    // ContentView, so the registers UI keeps its own copy of the constant).
-    static let clippInkRegisters = Color(red: 0.0, green: 15.0 / 255.0, blue: 54.0 / 255.0)
 }

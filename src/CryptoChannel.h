@@ -40,6 +40,11 @@ public:
     // connection table as extensible key=value text — mesh health seen from that
     // device. No fallback exists: peers without the bit simply can't report.
     static constexpr uint8_t CAP0_SERVES_NETMAP = 0x08;
+    // SERVES_RECENT_BATCH means this peer answers an "RCNB" frame with its newest
+    // few items, images included (see RecentBatch.h) — how the iOS widget refreshes
+    // without the app running. Against peers without it, the widget falls back to
+    // RCNT (newest item, text only).
+    static constexpr uint8_t CAP0_SERVES_RECENT_BATCH = 0x10;
 
     CryptoChannel();
 

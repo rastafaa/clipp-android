@@ -77,6 +77,8 @@ private:
 	bool ConnectSocket();
 	void CloseSocket();
 	bool SendClipboardData(CryptoChannel& channel, const SocketIoContext& io, const ClipboardPayload& payload);
+	bool SendReplay(CryptoChannel& channel, const SocketIoContext& io,
+	                const std::vector<std::shared_ptr<const ClipboardPayload>>& items);
 	bool DrainOutboundMessages(CryptoChannel& channel, const SocketIoContext& io);
 	// Register-protocol anti-entropy, handled inline in the recv loops (no send
 	// queue involved). HandleRegisterFrame returns true if the frame was a register

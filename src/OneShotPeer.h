@@ -4,11 +4,13 @@
 #include "CryptoChannel.h"
 #include "HostId.h"
 #include "MDNSDiscovery.h"
+#include "RecentBatch.h"
 #include "utils_socket.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -94,5 +96,26 @@ std::optional<MDNSDiscovery::DiscoveredPeer> RelayPayloads(
     bool includeSelf,
     const std::string& hostFilter = {},
     bool* outFilterMatched = nullptr);
+
+enum class RecentFetch {
+    Unreachable,  // no peer answered
+    Newest,       // only peers predating RCNB answered: at most the newest text item each
+    Batch,        // a peer served its newest items; what it left out, it no longer has
+};
+
+// Pulls recent clipboard items from the mesh for a client that can't stay connected
+// (the iOS widget extension). The first peer serving RCNB ends the search. Older peers
+// are asked for their newest item via RCNT while the search continues.
+//
+// `onItem` runs on the calling thread once per item, so only one payload has to be in
+// memory at a time. It may see an item twice, and may have seen some items even when
+// the result is Unreachable (a peer dropped mid-stream): merge by eventGuid.
+RecentFetch FetchRecent(
+    const RecentBatch::Request& request,
+    const HostId& localHostId,
+    const std::string& localHostName,
+    std::chrono::milliseconds browseFor,
+    std::chrono::milliseconds ioIdleTimeout,
+    const std::function<void(ClipboardPayload&&)>& onItem);
 
 }  // namespace OneShot

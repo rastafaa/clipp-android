@@ -1,0 +1,12 @@
+// This fork's Apple identity. Upstream's IDs (net.clipp.ios) belong to upstream's
+// developer account, so nobody else can sign with them.
+//
+// To sign with your own account, create Identity.local.xcconfig next to this file
+// (git-ignored) and set DEVELOPMENT_TEAM there. Override CLIPP_BUNDLE_ID too if the
+// one below is taken; the app group and extension IDs follow from it.
+
+CLIPP_BUNDLE_ID = io.github.rastafaa.clipp
+CLIPP_APP_GROUP = group.$(CLIPP_BUNDLE_ID)
+DEVELOPMENT_TEAM =
+
+#include? "Identity.local.xcconfig"

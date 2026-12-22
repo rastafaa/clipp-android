@@ -11,6 +11,7 @@
 		3B7E0A062FD2800000C1A001 /* ClippShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 3B7E0A012FD2800000C1A001 /* ClippShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3B7E0A182FD2800000C1A001 /* ClippShareBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3B7E0A162FD2800000C1A001 /* ClippShareBridge.mm */; };
 		3B7E0A192FD2800000C1A001 /* ClippShareCore.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3B7E0A172FD2800000C1A001 /* ClippShareCore.mm */; };
+		3B7E0B062FD2800000C1A001 /* ClippWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 3B7E0B012FD2800000C1A001 /* ClippWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -20,6 +21,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 3B7E0A0B2FD2800000C1A001;
 			remoteInfo = ClippShareExtension;
+		};
+		3B7E0B0E2FD2800000C1A001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3B1C0BB42FC1725A00D70FBA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3B7E0B0A2FD2800000C1A001;
+			remoteInfo = ClippWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -31,6 +39,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				3B7E0A062FD2800000C1A001 /* ClippShareExtension.appex in Embed App Extensions */,
+				3B7E0B062FD2800000C1A001 /* ClippWidget.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -47,12 +56,25 @@
 		3B7E0A162FD2800000C1A001 /* ClippShareBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ClippShareBridge.mm; sourceTree = "<group>"; };
 		3B7E0A172FD2800000C1A001 /* ClippShareCore.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ClippShareCore.mm; sourceTree = "<group>"; };
 		3B7E0A1A2FD2800000C1A001 /* ClippShareBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ClippShareBridge.h; sourceTree = "<group>"; };
+		3B7E0B012FD2800000C1A001 /* ClippWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ClippWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3B7E0B042FD2800000C1A001 /* ClippWidget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "ClippWidget-Info.plist"; sourceTree = "<group>"; };
+		3B7E0B052FD2800000C1A001 /* Identity.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Identity.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		3B1C0BBE2FC1725A00D70FBA /* Clipp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Clipp;
+			sourceTree = "<group>";
+		};
+		3B7E0B022FD2800000C1A001 /* ClippWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ClippWidget;
+			sourceTree = "<group>";
+		};
+		3B7E0B032FD2800000C1A001 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -72,6 +94,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3B7E0B072FD2800000C1A001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -81,6 +110,10 @@
 				3B1C0BBE2FC1725A00D70FBA /* Clipp */,
 				3B7E0A142FD2800000C1A001 /* Clipp/Clipp.entitlements */,
 				3B7E0A022FD2800000C1A001 /* ClippShareExtension */,
+				3B7E0B022FD2800000C1A001 /* ClippWidget */,
+				3B7E0B042FD2800000C1A001 /* ClippWidget-Info.plist */,
+				3B7E0B032FD2800000C1A001 /* Shared */,
+				3B7E0B102FD2800000C1A001 /* Config */,
 				3B1C0BBD2FC1725A00D70FBA /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +123,7 @@
 			children = (
 				3B1C0BBC2FC1725A00D70FBA /* Clipp.app */,
 				3B7E0A012FD2800000C1A001 /* ClippShareExtension.appex */,
+				3B7E0B012FD2800000C1A001 /* ClippWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -105,6 +139,14 @@
 				3B7E0A152FD2800000C1A001 /* ClippShareExtension.entitlements */,
 			);
 			path = ClippShareExtension;
+			sourceTree = "<group>";
+		};
+		3B7E0B102FD2800000C1A001 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				3B7E0B052FD2800000C1A001 /* Identity.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -123,9 +165,11 @@
 			);
 			dependencies = (
 				3B7E0A102FD2800000C1A001 /* PBXTargetDependency */,
+				3B7E0B0F2FD2800000C1A001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				3B1C0BBE2FC1725A00D70FBA /* Clipp */,
+				3B7E0B032FD2800000C1A001 /* Shared */,
 			);
 			name = Clipp;
 			packageProductDependencies = (
@@ -153,6 +197,29 @@
 			productReference = 3B7E0A012FD2800000C1A001 /* ClippShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		3B7E0B0A2FD2800000C1A001 /* ClippWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3B7E0B0D2FD2800000C1A001 /* Build configuration list for PBXNativeTarget "ClippWidget" */;
+			buildPhases = (
+				3B7E0B092FD2800000C1A001 /* Sources */,
+				3B7E0B072FD2800000C1A001 /* Frameworks */,
+				3B7E0B082FD2800000C1A001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				3B7E0B022FD2800000C1A001 /* ClippWidget */,
+				3B7E0B032FD2800000C1A001 /* Shared */,
+			);
+			name = ClippWidget;
+			packageProductDependencies = (
+			);
+			productName = ClippWidget;
+			productReference = 3B7E0B012FD2800000C1A001 /* ClippWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -168,6 +235,9 @@
 					};
 					3B7E0A0B2FD2800000C1A001 = {
 						CreatedOnToolsVersion = 26.4.1;
+					};
+					3B7E0B0A2FD2800000C1A001 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 				};
 			};
@@ -187,6 +257,7 @@
 			targets = (
 				3B1C0BBB2FC1725A00D70FBA /* Clipp */,
 				3B7E0A0B2FD2800000C1A001 /* ClippShareExtension */,
+				3B7E0B0A2FD2800000C1A001 /* ClippWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -200,6 +271,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3B7E0A092FD2800000C1A001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B7E0B082FD2800000C1A001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -226,6 +304,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3B7E0B092FD2800000C1A001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -234,11 +319,17 @@
 			target = 3B7E0A0B2FD2800000C1A001 /* ClippShareExtension */;
 			targetProxy = 3B7E0A0F2FD2800000C1A001 /* PBXContainerItemProxy */;
 		};
+		3B7E0B0F2FD2800000C1A001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3B7E0B0A2FD2800000C1A001 /* ClippWidget */;
+			targetProxy = 3B7E0B0E2FD2800000C1A001 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		3B1C0BC52FC1725B00D70FBA /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 3B7E0B052FD2800000C1A001 /* Identity.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -272,7 +363,6 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -303,6 +393,7 @@
 		};
 		3B1C0BC62FC1725B00D70FBA /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 3B7E0B052FD2800000C1A001 /* Identity.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -336,7 +427,6 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -366,7 +456,6 @@
 				CODE_SIGN_ENTITLEMENTS = Clipp/Clipp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0.0.0.0;
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				ENABLE_PREVIEWS = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -407,7 +496,7 @@
 					"-lxxhash",
 					"-lzstd",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.clipp.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID)";
 				PRODUCT_NAME = Clipp;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -428,7 +517,6 @@
 				CODE_SIGN_ENTITLEMENTS = Clipp/Clipp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0.0.0.0;
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				ENABLE_PREVIEWS = YES;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -469,7 +557,7 @@
 					"-lxxhash",
 					"-lzstd",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.clipp.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID)";
 				PRODUCT_NAME = Clipp;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -489,7 +577,6 @@
 				CODE_SIGN_ENTITLEMENTS = ClippShareExtension/ClippShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0.0.0.0;
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = NO;
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
@@ -530,7 +617,7 @@
 					"-lxxhash",
 					"-lzstd",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.clipp.ios.ShareExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID).ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -551,7 +638,6 @@
 				CODE_SIGN_ENTITLEMENTS = ClippShareExtension/ClippShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0.0.0.0;
-				DEVELOPMENT_TEAM = 2262A4CP8N;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = NO;
 				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
@@ -592,7 +678,7 @@
 					"-lxxhash",
 					"-lzstd",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = net.clipp.ios.ShareExtension;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID).ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -601,6 +687,130 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = ClippShareExtension/ClippShareBridge.h;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		3B7E0B0B2FD2800000C1A001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ClippWidget/ClippWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0.0.0.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				GENERATE_INFOPLIST_FILE = NO;
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios/include",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios-simulator/include",
+				);
+				INFOPLIST_FILE = "ClippWidget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios/lib",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios-simulator/lib",
+				);
+				MARKETING_VERSION = 0.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Security,
+					"-framework",
+					UIKit,
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Network,
+					"-lsodium",
+					"-lxxhash",
+					"-lzstd",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID).Widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CLIPP_WIDGET";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = ClippWidget/ClippWidgetBridge.h;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3B7E0B0C2FD2800000C1A001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ClippWidget/ClippWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 0.0.0.0;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
+				GENERATE_INFOPLIST_FILE = NO;
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios/include",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios-simulator/include",
+				);
+				INFOPLIST_FILE = "ClippWidget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios/lib",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/../vcpkg-installed/arm64-ios-simulator/lib",
+				);
+				MARKETING_VERSION = 0.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					Security,
+					"-framework",
+					UIKit,
+					"-framework",
+					CoreFoundation,
+					"-framework",
+					Network,
+					"-lsodium",
+					"-lxxhash",
+					"-lzstd",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(CLIPP_BUNDLE_ID).Widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CLIPP_WIDGET";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = ClippWidget/ClippWidgetBridge.h;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -634,6 +844,15 @@
 			buildConfigurations = (
 				3B7E0A0C2FD2800000C1A001 /* Debug */,
 				3B7E0A0D2FD2800000C1A001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3B7E0B0D2FD2800000C1A001 /* Build configuration list for PBXNativeTarget "ClippWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3B7E0B0B2FD2800000C1A001 /* Debug */,
+				3B7E0B0C2FD2800000C1A001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

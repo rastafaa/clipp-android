@@ -18,8 +18,13 @@ concurrency:
 
 jobs:
   build:
-    name: iOS simulator build test
-    runs-on: macos-latest
+    name: iOS ${{ matrix.sdk }} build
+    # Xcode 27.1+: the SDK that lays the app out edge to edge on iPhone Duo.
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [simulator, device]
 
     env:
       CLIPP_CACHE_DIR: ${{ github.workspace }}/clipp-cache
@@ -78,27 +83,33 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: vcpkg-cache
-          key: ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-simulator-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-ci-${{ github.run_id }}
+          key: ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-${{ matrix.sdk }}-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-ci-${{ github.run_id }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-simulator-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-
-            ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-simulator-
+            ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-${{ matrix.sdk }}-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-
+            ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-${{ matrix.sdk }}-
             ${{ runner.os }}-${{ runner.arch }}-vcpkg-
 
-      - name: Build Release
-        run: ./scripts/build_ios.sh --disable-code-signing
+      - name: Build simulator app
+        if: matrix.sdk == 'simulator'
+        run: ./scripts/build_ios.sh --debug
+
+      - name: Build device app
+        if: matrix.sdk == 'device'
+        run: ./scripts/build_ios_ipa.sh
 
       - name: Save vcpkg binary cache
+        if: '!cancelled()'
         uses: actions/cache/save@v5
         with:
           path: vcpkg-cache
-          key: ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-simulator-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-ci-${{ github.run_id }}
+          key: ${{ runner.os }}-${{ runner.arch }}-vcpkg-ios-${{ matrix.sdk }}-${{ hashFiles('src/vcpkg.json', 'src/vcpkg-triplets/**') }}-ci-${{ github.run_id }}
 
       - name: Verify iOS app bundle
         run: |
-          app="$(find build/ios -name 'Clipp.app' -type d -print -quit)"
+          app="$(find build -name 'Clipp.app' -type d -print -quit)"
           if [[ -z "$app" ]]; then
-            echo "Could not find Clipp.app under build/ios." >&2
-            find build/ios -print | sed -n '1,200p'
+            echo "Could not find Clipp.app under build." >&2
+            find build -print | sed -n '1,200p'
             exit 1
           fi
 
@@ -112,7 +123,10 @@ jobs:
             "$app/Clipp" \
             "$app/Info.plist" \
             "$app/Assets.car" \
-            "$app/PrivacyInfo.xcprivacy"
+            "$app/PrivacyInfo.xcprivacy" \
+            "$app/PlugIns/ClippShareExtension.appex/ClippShareExtension" \
+            "$app/PlugIns/ClippWidget.appex/ClippWidget" \
+            "$app/PlugIns/ClippWidget.appex/PrivacyInfo.xcprivacy"
           do
             if [[ ! -e "$path" ]]; then
               echo "Missing expected bundle path: $path" >&2
@@ -125,3 +139,27 @@ jobs:
             ls -l "$app"
             exit 1
           fi
+
+      - name: Take screenshots
+        if: matrix.sdk == 'simulator'
+        timeout-minutes: 20
+        run: |
+          xcrun simctl list devices available
+          xcrun simctl help
+          xcrun simctl help ui || true
+          ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots "iPhone Duo" "iPad mini (A17 Pro)"
+
+      - name: Upload screenshots
+        if: matrix.sdk == 'simulator' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: ignore
+
+      - name: Upload unsigned app
+        if: matrix.sdk == 'device'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clipp-ios-unsigned
+          path: build/ios-ipa/Clipp.ipa

@@ -8,7 +8,6 @@
 import SwiftUI
 import Combine
 import UIKit
-import ImageIO
 
 enum MainTab: Hashable {
     case clipboard
@@ -18,146 +17,43 @@ enum MainTab: Hashable {
 struct ContentView: View {
     @StateObject private var clipboardStream = ClipboardStreamViewModel()
     @StateObject private var registersModel = RegistersViewModel()
+    @StateObject private var imageSaver = ImageSaver()
+    @State private var widgetPublisher = WidgetPublisher()
 
     @State private var selectedTab: MainTab = .clipboard
     @State private var activePanel: AppPanel?
-    @State private var inspectedItem: ClipboardStreamItem?
+    // The open item, by id, so it stays open across folding, renames and re-shares.
+    @State private var inspectedClipID: String?
+    @State private var inspectedRegisterName: String?
     @State private var didCheckInitialNetworkKey = false
     @AppStorage("clipp.didCompleteWelcome") private var didCompleteWelcome = false
     @State private var showWelcome = false
     @State private var networkIndicatorMode: NetworkIndicatorMode = .ok
     @State private var networkTrafficState = NetworkTrafficState()
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    // Regular width is an unfolded iPhone Duo, an iPad, or a large iPhone on its side.
+    // Open items then get their own pane instead of a sheet.
+    private var isWide: Bool {
+        if #available(iOS 17.0, *) {
+            return horizontalSizeClass == .regular
+        }
+        return false
+    }
+
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .bottom) {
-                if selectedTab == .clipboard {
-                    ScrollViewReader { scrollProxy in
-                        ScrollView {
-                            LazyVStack(spacing: 18) {
-                                if !clipboardStream.items.isEmpty {
-                                    Text(clipboardStream.items.first?.dayTitle ?? "Recent")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.top, 10)
-
-                                    ForEach(clipboardStream.items) { item in
-                                        ClipboardGroupView(
-                                            item: item,
-                                            isCopied: clipboardStream.copiedItemID == item.id,
-                                            onInspect: {
-                                                inspectedItem = item
-                                            },
-                                            onCopy: {
-                                                clipboardStream.copy(item)
-                                            }
-                                        )
-                                    }
-                                } else {
-                                    EmptyClipboardActivityView()
-                                        .padding(.top, 64)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 96)
-                        }
-                        // Copy re-shares relocate the item to the top; follow it
-                        // with a quick animated scroll instead of letting it
-                        // vanish from under the user's finger.
-                        .onChange(of: clipboardStream.revealItemID) { target in
-                            guard let target else { return }
-                            withAnimation(.easeOut(duration: 0.3)) {
-                                scrollProxy.scrollTo(target, anchor: .top)
-                            }
-                            clipboardStream.revealItemID = nil
-                        }
-                    }
-
-                    Button {
-                        clipboardStream.send()
-                    } label: {
-                        SendBottomButton(state: clipboardStream.sendState)
-                    }
-                    .disabled(clipboardStream.sendState == .sending)
-                    .padding(.bottom, 18)
-                    .accessibilityLabel("Send Clipboard")
-                } else {
-                    RegistersView(model: registersModel)
-
-                    if let undoName = registersModel.undoName {
-                        UndoRegisterBar(name: undoName) {
-                            registersModel.undo()
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 18)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: registersModel.undoName)
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(CLP_UI_APP_NAME)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    // Registers on the LEFT, matching the desktop popup's column
-                    // order (registers column left of the clipboard stream).
-                    Picker("View", selection: $selectedTab) {
-                        Text("Registers").tag(MainTab.registers)
-                        Text("Clipboard").tag(MainTab.clipboard)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 240)
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        activePanel = .network
-                    } label: {
-                        NetworkToolbarIndicator(
-                            mode: networkIndicatorMode,
-                            sendingUntil: networkTrafficState.sendingUntil,
-                            receivingUntil: networkTrafficState.receivingUntil
-                        )
-                    }
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(CLP_UI_NETWORK)
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(AppPanel.allCases) { panel in
-                            Button {
-                                activePanel = panel
-                            } label: {
-                                Label(panel.title, systemImage: panel.symbolName)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(width: 28, height: 28)
-                    }
-                    .accessibilityLabel("Menu")
-                }
-            }
+        layout
             .sheet(item: $activePanel) { panel in
                 AppPanelSheet(panel: panel) { destination in
                     activePanel = destination
                 }
             }
-            .sheet(item: $inspectedItem) { item in
-                ClipboardInspectSheet(
-                    item: item,
-                    onCopy: { clipboardStream.copy(item) },
-                    onSaveToRegister: item.canSaveToRegister
-                        ? { name in
-                            if let sourceID = item.activitySourceItem?.activityItemID {
-                                registersModel.save(activityItemID: sourceID,
-                                                     name: name,
-                                                     markPrivate: item.carriesPrivate)
-                            }
-                        }
-                        : nil
-                )
+            .sheet(item: sheetClip) { item in
+                clipInspector(item, isSheet: true)
+            }
+            .sheet(item: sheetRegister) { item in
+                registerInspector(item, isSheet: true)
             }
             .fullScreenCover(isPresented: $showWelcome, onDismiss: {
                 if didCompleteWelcome {
@@ -179,6 +75,15 @@ struct ContentView: View {
             } message: {
                 Text(clipboardStream.sendErrorMessage ?? "The clipboard could not be sent.")
             }
+            .imageSaverAlert(imageSaver)
+            .overlay(alignment: .top) {
+                WidgetCopyToast(state: clipboardStream.widgetCopy)
+                    .animation(.easeOut(duration: 0.2), value: clipboardStream.widgetCopy)
+            }
+            .onOpenURL { url in
+                guard let guid = WidgetClip.eventGuid(fromCopyURL: url) else { return }
+                copyFromWidget(guid)
+            }
             .task {
                 await showNetworkSetupIfNeeded()
             }
@@ -199,7 +104,260 @@ struct ContentView: View {
                     registersModel.refresh()
                 }
             }
+            .onChange(of: networkIndicatorMode) { _ in
+                publishToWidget()
+            }
+    }
+
+    // MARK: Layout
+
+    // One split view for both sizes, so folding and unfolding keep the list where it was.
+    @ViewBuilder
+    private var layout: some View {
+        if #available(iOS 17.0, *) {
+            NavigationSplitView(columnVisibility: .constant(.all), preferredCompactColumn: .constant(.sidebar)) {
+                mainColumn
+                    .toolbar(removing: .sidebarToggle)
+                    .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+            } detail: {
+                NavigationStack {
+                    if isWide {
+                        detailPane
+                    }
+                }
+            }
+            .navigationSplitViewStyle(.balanced)
+        } else {
+            NavigationStack {
+                mainColumn
+            }
         }
+    }
+
+    private var mainColumn: some View {
+        ZStack(alignment: .bottom) {
+            if selectedTab == .clipboard {
+                clipboardList
+
+                Button {
+                    clipboardStream.send()
+                } label: {
+                    SendBottomButton(state: clipboardStream.sendState)
+                }
+                .disabled(clipboardStream.sendState == .sending)
+                .padding(.bottom, 18)
+                .accessibilityLabel("Send Clipboard")
+            } else {
+                RegistersView(model: registersModel,
+                              inspectedName: $inspectedRegisterName,
+                              highlightedName: isWide ? paneRegister?.name : nil)
+
+                if let undoName = registersModel.undoName {
+                    UndoRegisterBar(name: undoName) {
+                        registersModel.undo()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: registersModel.undoName)
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(CLP_UI_APP_NAME)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                // Registers on the LEFT, matching the desktop popup's column
+                // order (registers column left of the clipboard stream).
+                Picker("View", selection: $selectedTab) {
+                    Text("Registers").tag(MainTab.registers)
+                    Text("Clipboard").tag(MainTab.clipboard)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 240)
+            }
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    activePanel = .network
+                } label: {
+                    NetworkToolbarIndicator(
+                        mode: networkIndicatorMode,
+                        sendingUntil: networkTrafficState.sendingUntil,
+                        receivingUntil: networkTrafficState.receivingUntil
+                    )
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(CLP_UI_NETWORK)
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    ForEach(AppPanel.allCases) { panel in
+                        Button {
+                            activePanel = panel
+                        } label: {
+                            Label(panel.title, systemImage: panel.symbolName)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 28, height: 28)
+                }
+                .accessibilityLabel("Menu")
+            }
+        }
+    }
+
+    private var clipboardList: some View {
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                LazyVStack(spacing: 18) {
+                    if !clipboardStream.items.isEmpty {
+                        Text(clipboardStream.items.first?.dayTitle ?? "Recent")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 10)
+
+                        ForEach(clipboardStream.items) { item in
+                            ClipboardGroupView(
+                                item: item,
+                                isCopied: clipboardStream.copiedItemID == item.id,
+                                isSaved: imageSaver.savedID == item.id,
+                                isSelected: isWide && paneClip?.id == item.id,
+                                onInspect: {
+                                    inspectedClipID = item.id
+                                },
+                                onCopy: {
+                                    clipboardStream.copy(item)
+                                },
+                                onSaveImage: { data in
+                                    imageSaver.save(data, id: item.id)
+                                }
+                            )
+                        }
+                    } else {
+                        EmptyClipboardActivityView()
+                            .padding(.top, 64)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 96)
+            }
+            // Copy re-shares relocate the item to the top; follow it
+            // with a quick animated scroll instead of letting it
+            // vanish from under the user's finger.
+            .onChange(of: clipboardStream.revealItemID) { target in
+                guard let target else { return }
+                withAnimation(.easeOut(duration: 0.3)) {
+                    scrollProxy.scrollTo(target, anchor: .top)
+                }
+                clipboardStream.revealItemID = nil
+            }
+        }
+    }
+
+    // MARK: Open item
+
+    private var inspectedClip: ClipboardStreamItem? {
+        inspectedClipID.flatMap { id in clipboardStream.items.first { $0.id == id } }
+    }
+
+    private var inspectedRegister: RegisterRowItem? {
+        inspectedRegisterName.flatMap { name in registersModel.registers.first { $0.name == name } }
+    }
+
+    // The pane shows the newest item until something is picked.
+    private var paneClip: ClipboardStreamItem? {
+        inspectedClip ?? clipboardStream.items.first { !$0.isPrivatePlaceholder }
+    }
+
+    private var paneRegister: RegisterRowItem? {
+        inspectedRegister ?? registersModel.registers.first
+    }
+
+    private var sheetClip: Binding<ClipboardStreamItem?> {
+        Binding(
+            get: { isWide || selectedTab != .clipboard ? nil : inspectedClip },
+            // Unfolding also closes the sheet; the item then moves to the pane.
+            set: { if $0 == nil && !isWide { inspectedClipID = nil } }
+        )
+    }
+
+    private var sheetRegister: Binding<RegisterRowItem?> {
+        Binding(
+            get: { isWide || selectedTab != .registers ? nil : inspectedRegister },
+            set: { if $0 == nil && !isWide { inspectedRegisterName = nil } }
+        )
+    }
+
+    @ViewBuilder
+    private var detailPane: some View {
+        if selectedTab == .clipboard, let item = paneClip {
+            clipInspector(item, isSheet: false)
+                .id(item.id)
+        } else if selectedTab == .registers, let item = paneRegister {
+            registerInspector(item, isSheet: false)
+                .id(item.name)
+        } else {
+            Image(systemName: selectedTab == .clipboard ? "doc.on.clipboard" : "tray.full")
+                .font(.system(size: 44))
+                .foregroundStyle(.tertiary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemGroupedBackground))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func clipInspector(_ item: ClipboardStreamItem, isSheet: Bool) -> some View {
+        ClipboardInspector(
+            item: item,
+            isSheet: isSheet,
+            isCopied: clipboardStream.copiedItemID == item.id,
+            onCopy: { clipboardStream.copy(item) },
+            onSaveToRegister: item.canSaveToRegister
+                ? { name in
+                    if let sourceID = item.activitySourceItem?.activityItemID {
+                        registersModel.save(activityItemID: sourceID,
+                                             name: name,
+                                             markPrivate: item.carriesPrivate)
+                    }
+                }
+                : nil
+        )
+    }
+
+    private func registerInspector(_ item: RegisterRowItem, isSheet: Bool) -> some View {
+        RegisterInspector(item: item, isSheet: isSheet, model: registersModel) { newName in
+            if !isSheet {
+                inspectedRegisterName = newName
+            }
+        }
+    }
+
+    // MARK: Widget
+
+    private func copyFromWidget(_ guid: String) {
+        activePanel = nil
+        inspectedClipID = nil
+        selectedTab = .clipboard
+        Task {
+            // Usually a cold launch: bring up storage and networking first.
+            try? NetworkRuntimeBridge.start()
+            await clipboardStream.copyFromWidget(eventGuid: guid)
+        }
+    }
+
+    private func publishToWidget() {
+        // Unpaired: the clips belong to a group this phone has left.
+        guard networkIndicatorMode != .needsSetup else {
+            widgetPublisher.publish([], from: .complete)
+            return
+        }
+        widgetPublisher.publish(
+            clipboardStream.items.compactMap(\.activitySourceItem),
+            from: NetworkRuntimeBridge.hasPeerConnections() ? .complete : .partial
+        )
     }
 
     private func showNetworkSetupIfNeeded() async {
@@ -208,6 +366,13 @@ struct ContentView: View {
         }
 
         didCheckInitialNetworkKey = true
+
+#if DEBUG
+        if DemoMode.isOn {
+            ClipboardActivityBridge.addDemoItems()
+            return
+        }
+#endif
 
         do {
             try NetworkRuntimeBridge.start()
@@ -290,6 +455,7 @@ struct ContentView: View {
         let name = Notification.Name(ClipboardActivityBridge.didChangeNotificationName())
         for await _ in NotificationCenter.default.notifications(named: name) {
             clipboardStream.refreshActivity()
+            publishToWidget()
         }
     }
 
@@ -320,6 +486,8 @@ private final class ClipboardStreamViewModel: ObservableObject {
     @Published var copyErrorMessage: String?
     @Published var sendState: OutgoingSendState = .idle
     @Published var sendErrorMessage: String?
+    // Progress of a copy started by tapping the widget.
+    @Published var widgetCopy: WidgetCopyState?
 
     var copyErrorIsPresented: Binding<Bool> {
         Binding(
@@ -358,24 +526,47 @@ private final class ClipboardStreamViewModel: ObservableObject {
 
         do {
             try ClipboardActivityBridge.copy(sourceItem)
-            copiedItemID = item.id
-            // The re-share relocated the item in the store synchronously —
-            // refresh now so the reorder and the follow-scroll happen in the
-            // same render pass (the notification-driven refresh that follows
-            // is a no-op).
-            refreshActivity()
-            revealItemID = item.id
-
-            Task {
-                try? await Task.sleep(nanoseconds: 1_400_000_000)
-                await MainActor.run {
-                    if self.copiedItemID == item.id {
-                        self.copiedItemID = nil
-                    }
-                }
-            }
+            showCopied(item.id)
         } catch {
             copyErrorMessage = error.localizedDescription
+        }
+    }
+
+    // The item is normally at hand already. Large images aren't: they arrive with the
+    // sync that starts when the app opens, so give that a few seconds.
+    func copyFromWidget(eventGuid: String) async {
+        for attempt in 0..<16 {
+            if let id = try? ClipboardActivityBridge.copy(eventGuid: eventGuid) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                widgetCopy = .copied
+                showCopied(id)
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+                widgetCopy = nil
+                return
+            }
+            if attempt == 0 {
+                widgetCopy = .fetching
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        widgetCopy = nil
+        copyErrorMessage = "That item isn't on this iPhone yet, and none of your devices sent it. Check that one of them is on the same network."
+    }
+
+    private func showCopied(_ id: String) {
+        copiedItemID = id
+        // The re-share relocated the item in the store synchronously —
+        // refresh now so the reorder and the follow-scroll happen in the
+        // same render pass (the notification-driven refresh that follows
+        // is a no-op).
+        refreshActivity()
+        revealItemID = id
+
+        Task {
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            if self.copiedItemID == id {
+                self.copiedItemID = nil
+            }
         }
     }
 
@@ -401,6 +592,38 @@ private final class ClipboardStreamViewModel: ObservableObject {
         } catch {
             sendState = .idle
             sendErrorMessage = error.localizedDescription
+        }
+    }
+}
+
+private enum WidgetCopyState {
+    case fetching
+    case copied
+}
+
+private struct WidgetCopyToast: View {
+    let state: WidgetCopyState?
+
+    var body: some View {
+        if let state {
+            HStack(spacing: 8) {
+                switch state {
+                case .fetching:
+                    ProgressView()
+                    Text("Fetching")
+                case .copied:
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text("Copied")
+                }
+            }
+            .font(.callout.weight(.semibold))
+            .padding(.horizontal, 18)
+            .frame(height: 46)
+            .background(.regularMaterial, in: Capsule(style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+            .padding(.top, 8)
+            .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }
@@ -740,8 +963,11 @@ private struct EmptyClipboardActivityView: View {
 private struct ClipboardGroupView: View {
     let item: ClipboardStreamItem
     let isCopied: Bool
+    let isSaved: Bool
+    let isSelected: Bool
     let onInspect: () -> Void
     let onCopy: () -> Void
+    let onSaveImage: (Data) -> Void
 
     var body: some View {
         HStack(alignment: .top) {
@@ -758,8 +984,11 @@ private struct ClipboardGroupView: View {
                 ClipboardBubble(
                     item: item,
                     isCopied: isCopied,
+                    isSaved: isSaved,
+                    isSelected: isSelected,
                     onInspect: onInspect,
-                    onCopy: onCopy
+                    onCopy: onCopy,
+                    onSaveImage: onSaveImage
                 )
             }
             .frame(maxWidth: 330, alignment: item.frameAlignment)
@@ -774,8 +1003,11 @@ private struct ClipboardGroupView: View {
 private struct ClipboardBubble: View {
     let item: ClipboardStreamItem
     let isCopied: Bool
+    let isSaved: Bool
+    let isSelected: Bool
     let onInspect: () -> Void
     let onCopy: () -> Void
+    let onSaveImage: (Data) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -783,11 +1015,13 @@ private struct ClipboardBubble: View {
                 if item.isPrivatePlaceholder {
                     // Placeholder rows are informational; no tap-to-inspect,
                     // no copy-back. Nothing to inspect, nothing to copy.
-                    ClipboardPayloadView(payload: item.payload,
+                    ClipboardPayloadView(id: item.id,
+                                         payload: item.payload,
                                          isOutgoing: item.direction == .outgoing,
                                          sourceMarked: item.sourceMarked)
                 } else {
-                    ClipboardPayloadView(payload: item.payload,
+                    ClipboardPayloadView(id: item.id,
+                                         payload: item.payload,
                                          isOutgoing: item.direction == .outgoing,
                                          sourceMarked: item.sourceMarked)
                         .contentShape(Rectangle())
@@ -801,6 +1035,19 @@ private struct ClipboardBubble: View {
                     .foregroundStyle(item.direction == .outgoing ? .white.opacity(0.62) : .secondary)
 
                 Spacer(minLength: 12)
+
+                if case .image(let data) = item.payload {
+                    Button {
+                        onSaveImage(data)
+                    } label: {
+                        Image(systemName: isSaved ? "checkmark" : "square.and.arrow.down")
+                            .font(.caption.weight(.semibold))
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(item.direction == .outgoing ? Color.white.opacity(0.62) : Color.secondary)
+                    .accessibilityLabel(isSaved ? "Saved to Photos" : "Save to Photos")
+                }
 
                 // Copy is offered in BOTH directions: an older local item isn't
                 // the live clipboard anymore, and a PRIVATE local item has no
@@ -828,10 +1075,17 @@ private struct ClipboardBubble: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(item.direction == .outgoing ? .white.opacity(0.10) : .black.opacity(0.05))
         }
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 2)
+            }
+        }
     }
 }
 
 private struct ClipboardPayloadView: View {
+    let id: String
     let payload: ClipboardPayload
     let isOutgoing: Bool
     let sourceMarked: Bool
@@ -875,50 +1129,10 @@ private struct ClipboardPayloadView: View {
             .textSelection(.enabled)
 
         case .image(let data):
-            ClipboardImagePreview(data: data)
-        }
-    }
-}
-
-private struct ClipboardImagePreview: View {
-    let data: Data
-
-    private static let thumbnailMaxPixelSize: CGFloat = 768
-
-    var body: some View {
-        if let thumb = Self.thumbnail(from: data, maxPixelSize: Self.thumbnailMaxPixelSize) {
-            Image(uiImage: thumb)
-                .resizable()
-                .scaledToFill()
+            ClipImageView(id: id, data: data, maxPixelSize: 768, contentMode: .fill)
                 .frame(width: 250, height: 170)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        } else {
-            Label("Image preview unavailable", systemImage: "photo")
-                .font(.callout)
-                .foregroundStyle(.secondary)
         }
-    }
-
-    private static func thumbnail(from data: Data, maxPixelSize: CGFloat) -> UIImage? {
-        let sourceOptions: [CFString: Any] = [
-            kCGImageSourceShouldCache: false,
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
-            return nil
-        }
-
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-        ]
-
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-
-        return UIImage(cgImage: cg)
     }
 }
 
@@ -995,80 +1209,106 @@ private struct PrivatePlaceholderView: View {
     }
 }
 
-private struct ClipboardInspectSheet: View {
+// An open item: a sheet on a narrow screen, the right-hand pane on a wide one.
+private struct ClipboardInspector: View {
     let item: ClipboardStreamItem
+    let isSheet: Bool
+    let isCopied: Bool
     let onCopy: () -> Void
     // Non-nil when this item can be promoted to a named register. The closure
     // receives the chosen name; privacy carry is decided by the caller.
     let onSaveToRegister: ((String) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var imageSaver = ImageSaver()
     @State private var saving = false
     @State private var saveName = ""
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(item.deviceName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+    private var imageData: Data? {
+        if case .image(let data) = item.payload {
+            return data
+        }
+        return nil
+    }
 
-                    ClipboardInspectPayloadView(payload: item.payload, sourceMarked: item.sourceMarked)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+    var body: some View {
+        if isSheet {
+            NavigationStack { content }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(item.deviceName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                ClipboardInspectPayloadView(id: item.id, payload: item.payload, sourceMarked: item.sourceMarked)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(item.time)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(item.time)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isSheet {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") {
                         dismiss()
                     }
                 }
+            }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 16) {
-                        if onSaveToRegister != nil {
-                            Button {
-                                saveName = ""
-                                saving = true
-                            } label: {
-                                Image(systemName: "bookmark")
-                            }
-                            .accessibilityLabel("Save to Register")
-                        }
-
-                        // Both directions, same rationale as the bubble row's
-                        // Copy button (private local items have no other route).
-                        if !item.isPrivatePlaceholder {
-                            Button(action: onCopy) {
-                                Image(systemName: "doc.on.doc")
-                            }
-                            .accessibilityLabel("Copy")
-                        }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if let imageData {
+                    ShareImageButton(data: imageData)
+                }
+                if onSaveToRegister != nil {
+                    Button {
+                        saveName = ""
+                        saving = true
+                    } label: {
+                        Label("Save to Register", systemImage: "bookmark")
                     }
                 }
             }
-            .alert("Save to Register", isPresented: $saving) {
-                TextField("Register name", text: $saveName)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    onSaveToRegister?(saveName)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Both directions, same rationale as the bubble row's
+            // Copy button (private local items have no other route).
+            if !item.isPrivatePlaceholder {
+                InspectorActionBar(
+                    isCopied: isCopied,
+                    onCopy: onCopy,
+                    isSaved: imageSaver.savedID == item.id,
+                    onSaveImage: imageData.map { data in { imageSaver.save(data, id: item.id) } }
+                )
+            }
+        }
+        .imageSaverAlert(imageSaver)
+        .alert("Save to Register", isPresented: $saving) {
+            TextField("Register name", text: $saveName)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                onSaveToRegister?(saveName)
+                if isSheet {
                     dismiss()
                 }
-            } message: {
-                Text("Give this clipboard item a name to keep it as a register that syncs to your devices.")
             }
+        } message: {
+            Text("Give this clipboard item a name to keep it as a register that syncs to your devices.")
         }
     }
 }
 
 private struct ClipboardInspectPayloadView: View {
+    let id: String
     let payload: ClipboardPayload
     let sourceMarked: Bool
 
@@ -1117,16 +1357,8 @@ private struct ClipboardInspectPayloadView: View {
             }
 
         case .image(let data):
-            if let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            } else {
-                Label("Image preview unavailable", systemImage: "photo")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+            ClipImageView(id: id, data: data, maxPixelSize: 2400, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
     }
 }
@@ -1135,9 +1367,29 @@ private struct WelcomeView: View {
     let onContinue: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
+        // Scrolls only where it doesn't fit: phones on their side, large text.
+        ViewThatFits(in: .vertical) {
+            explainer
+            ScrollView { explainer }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onContinue) {
+                Text("Set Up Clipp")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: 480)
+                    .frame(height: 50)
+                    .background(Capsule(style: .continuous).fill(Color.clippInk))
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+        }
+        .background(Color(.systemGroupedBackground))
+    }
 
+    private var explainer: some View {
+        VStack(spacing: 0) {
             Image("ClippAboutArtwork")
                 .resizable()
                 .scaledToFit()
@@ -1153,7 +1405,6 @@ private struct WelcomeView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
-                .padding(.horizontal, 28)
 
             VStack(alignment: .leading, spacing: 20) {
                 WelcomeBullet(
@@ -1172,23 +1423,11 @@ private struct WelcomeView: View {
                     detail: "Your devices find each other on the same Wi-Fi and send clipboard items straight to one another."
                 )
             }
-            .padding(.horizontal, 28)
             .padding(.top, 36)
-
-            Spacer()
-
-            Button(action: onContinue) {
-                Text("Set Up Clipp")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Capsule(style: .continuous).fill(Color.clippInk))
-            }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .frame(maxWidth: 520)
+        .padding(28)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -1214,10 +1453,6 @@ private struct WelcomeBullet: View {
             }
         }
     }
-}
-
-private extension Color {
-    static let clippInk = Color(red: 0.0, green: 15.0 / 255.0, blue: 54.0 / 255.0)
 }
 
 // Dev-only. The classic PreviewProvider (not the #Preview macro) because the app
