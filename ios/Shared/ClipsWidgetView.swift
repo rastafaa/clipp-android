@@ -87,6 +87,7 @@ private struct ClipRow: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            .foregroundStyle(Color.primary)
             .contentShape(Rectangle())
         }
         .accessibilityHint("Copies this item")
