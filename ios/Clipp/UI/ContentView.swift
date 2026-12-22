@@ -370,6 +370,10 @@ struct ContentView: View {
 #if DEBUG
         if DemoMode.isOn {
             ClipboardActivityBridge.addDemoItems()
+            if DemoMode.opensImage {
+                clipboardStream.refreshActivity()
+                inspectedClipID = clipboardStream.items.first { $0.activitySourceItem?.kind == .image }?.id
+            }
             return
         }
 #endif

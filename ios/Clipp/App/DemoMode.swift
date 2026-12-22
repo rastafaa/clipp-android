@@ -3,8 +3,8 @@
 //  Clipp
 //
 //  Debug builds launched with -ClippDemo show sample items instead of the setup
-//  screen, and with -ClippDemoWidget the widget's layouts. CI takes its screenshots
-//  this way.
+//  screen, with -ClippDemoImage an open image as well, and with -ClippDemoWidget the
+//  widget's layouts. CI takes its screenshots this way.
 //
 
 #if DEBUG
@@ -12,8 +12,13 @@ import SwiftUI
 import WidgetKit
 
 enum DemoMode {
-    static let isOn = ProcessInfo.processInfo.arguments.contains("-ClippDemo")
-    static let showsWidget = ProcessInfo.processInfo.arguments.contains("-ClippDemoWidget")
+    static let isOn = has("-ClippDemo") || opensImage
+    static let opensImage = has("-ClippDemoImage")
+    static let showsWidget = has("-ClippDemoWidget")
+
+    private static func has(_ argument: String) -> Bool {
+        ProcessInfo.processInfo.arguments.contains(argument)
+    }
 }
 
 @available(iOS 17.0, *)

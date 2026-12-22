@@ -38,4 +38,4 @@ The widget fetches from your other devices itself, so it doesn't need the app to
 | `Shared/` | The widget's data and layout, used by both app and widget |
 | `Config/Identity.xcconfig` | Bundle ID, app group and team |
 
-Launch a Debug build with `-ClippDemo` for sample data, or `-ClippDemoWidget` for the widget layouts. `scripts/ios_screenshots.sh` does both.
+Launch a Debug build with `-ClippDemo` for sample data, `-ClippDemoImage` to also open an image, or `-ClippDemoWidget` for the widget layouts. `scripts/ios_screenshots.sh` captures all three.

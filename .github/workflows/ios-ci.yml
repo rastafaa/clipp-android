@@ -155,6 +155,17 @@ jobs:
           xcrun simctl list devices available | grep -q "iPhone Duo" && duo=("iPhone Duo")
           ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots ${duo[@]+"${duo[@]}"} "iPad mini (A17 Pro)"
 
+      # TEMPORARY: small previews in the log, readable where artifacts aren't.
+      - name: Preview screenshots
+        if: matrix.sdk == 'simulator'
+        run: |
+          for f in screenshots/*.png; do
+            sips -Z 1300 -s format jpeg -s formatOptions 60 "$f" --out preview.jpg > /dev/null
+            echo "PREVIEW $(basename "$f" .png)"
+            base64 -b 2000 -i preview.jpg
+            echo "PREVIEW-END"
+          done
+
       - name: Upload screenshots
         if: matrix.sdk == 'simulator' && !cancelled()
         uses: actions/upload-artifact@v4
