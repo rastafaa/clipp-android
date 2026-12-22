@@ -1135,7 +1135,6 @@ private struct ClipboardPayloadView: View {
         case .image(let data):
             // An overlay, so the image fills the space there is instead of widening it.
             Color.clear
-                .frame(maxWidth: 250)
                 .frame(height: 170)
                 .overlay {
                     ClipImageView(id: id, data: data, maxPixelSize: 768, contentMode: .fill)

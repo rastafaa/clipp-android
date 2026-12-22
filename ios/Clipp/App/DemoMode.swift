@@ -37,13 +37,17 @@ struct DemoWidgetGallery: View {
         }
         .background(Color(.systemGray3))
         .task {
+            let start = Date()
             ClipboardActivityBridge.addDemoItems()
             WidgetPublisher().publish(
                 ClipboardActivityBridge.recentItems().sorted { $0.timestamp > $1.timestamp },
                 from: .complete
             )
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            snapshot = WidgetSnapshot.load()
+            // Earlier launches left a snapshot behind; wait for this one's.
+            while !Task.isCancelled, (snapshot.synced ?? .distantPast) < start {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                snapshot = WidgetSnapshot.load()
+            }
         }
     }
 
