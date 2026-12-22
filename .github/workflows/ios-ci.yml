@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner label. macos-latest still compiles everything, but has no iPhone Duo.
+        description: Runner label. macos-latest has no iPhone Duo; macos-26-intel only does the device build.
         default: xcode-27
 
 permissions:
@@ -46,6 +46,7 @@ jobs:
         run: brew install autoconf autoconf-archive automake libtool
 
       - name: Verify Apple Silicon runner
+        if: matrix.sdk == 'simulator'
         run: |
           if [[ "$(uname -m)" != "arm64" ]]; then
             echo "iOS simulator CI currently builds the arm64 simulator slice only." >&2
