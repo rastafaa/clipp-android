@@ -9,20 +9,6 @@
 
 import Foundation
 
-nonisolated enum AppGroup {
-    // Keep in step with clipp::AppGroupIdentifier (src/platform/ios/AppGroup.h).
-    static let identifier: String = {
-        let info = Bundle.main.infoDictionary
-        return (info?["ALTAppGroups"] as? [String])?.first
-            ?? info?["ClippAppGroup"] as? String
-            ?? "group.net.clipp.ios"
-    }()
-
-    static var container: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
-    }
-}
-
 nonisolated struct WidgetClip: Codable, Identifiable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable {
         case text, privateText, link, image
@@ -92,7 +78,9 @@ nonisolated struct WidgetSnapshot: Codable, Sendable {
     // MARK: Storage
 
     private static var fileURL: URL? {
-        AppGroup.container?.appendingPathComponent("widget-snapshot.json")
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: ClippAppGroupIdentifier())?
+            .appendingPathComponent("widget-snapshot.json")
     }
 
     static func load() -> WidgetSnapshot {

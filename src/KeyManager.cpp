@@ -17,7 +17,9 @@
     #include <CoreFoundation/CoreFoundation.h>
     #include <Security/Security.h>
     #include <TargetConditionals.h>
-    #if !TARGET_OS_IPHONE
+    #if TARGET_OS_IPHONE
+        #include "platform/ios/SigningIdentity.h"  // iOS builds this file as Objective-C++
+    #else
         #include "platform/macos/KeyVendIpc.h"
     #endif
 
@@ -72,32 +74,10 @@
 #endif
     }
 
-    static CFStringRef CopyNetworkKeyAppIdentifierPrefix() {
-#if TARGET_OS_IPHONE
-        CFTypeRef value = CFBundleGetValueForInfoDictionaryKey(CFBundleGetMainBundle(), CFSTR("AppIdentifierPrefix"));
-        if (value != nullptr && CFGetTypeID(value) == CFStringGetTypeID()) {
-            CFStringRef prefix = static_cast<CFStringRef>(value);
-            if (CFStringGetLength(prefix) > 0 && CFStringFind(prefix, CFSTR("$("), 0).location == kCFNotFound) {
-                return static_cast<CFStringRef>(CFRetain(prefix));
-            }
-        }
-
-        return CFStringCreateWithCString(kCFAllocatorDefault, "2262A4CP8N.", kCFStringEncodingUTF8);
-#else
-        return nullptr;
-#endif
-    }
-
     static CFStringRef CopyNetworkKeyAccessGroup(CFStringRef suffix) {
 #if TARGET_OS_IPHONE
-        CFStringRef prefix = CopyNetworkKeyAppIdentifierPrefix();
-        CFStringRef accessGroup = CFStringCreateWithFormat(kCFAllocatorDefault,
-                                                           nullptr,
-                                                           CFSTR("%@%@"),
-                                                           prefix,
-                                                           suffix);
-        CFRelease(prefix);
-        return accessGroup;
+        return CFStringCreateWithFormat(kCFAllocatorDefault, nullptr, CFSTR("%@%@"),
+                                        (__bridge CFStringRef)ClippAppIdentifierPrefix(), suffix);
 #else
         (void)suffix;
         return nullptr;

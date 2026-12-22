@@ -12,7 +12,7 @@
 #include "../../src/OneShotPeer.h"
 #include "../../src/Settings.h"
 #include "../../src/platform.h"
-#include "../../src/platform/ios/AppGroup.h"
+#include "../../src/platform/ios/SigningIdentity.h"
 #include "../../src/utils_socket.h"
 
 #include <sodium.h>
@@ -124,7 +124,7 @@ bool PayloadFromSharePayload(CLPSharePayload* sharePayload, ClipboardPayload& pa
 bool InboxDirectoryPath(std::string& outDir) {
     @autoreleasepool {
         NSURL* container = [NSFileManager.defaultManager
-            containerURLForSecurityApplicationGroupIdentifier:clipp::AppGroupIdentifier()];
+            containerURLForSecurityApplicationGroupIdentifier:ClippAppGroupIdentifier()];
         if (container == nil) {
             return false;
         }

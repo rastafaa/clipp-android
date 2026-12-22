@@ -16,9 +16,9 @@ It has its own bundle ID, so it installs next to the App Store version. Pair it 
 2. Create `ios/Config/Identity.local.xcconfig` with `DEVELOPMENT_TEAM = <your team ID>`.
 3. Open `ios/Clipp.xcodeproj`, pick your iPhone and press Run.
 
-**Without a Mac**, download `Clipp-ios-unsigned` from the latest [iOS CI run](https://github.com/rastafaa/clipp-android/actions/workflows/ios-ci.yml) and install the IPA with a sideloading tool, which signs it with your Apple ID. The tool must keep the app's extensions, or there is no widget.
+**Without a Mac**, download `Clipp-ios-unsigned` from the latest [iOS CI run](https://github.com/rastafaa/clipp-android/actions/workflows/ios-ci.yml) and install the IPA with a sideloading tool, which signs it with your Apple ID or a certificate. The tool must keep the app's extensions, or there is no widget. A certificate must come with an app group: it is how the app and widget share data, and Clipp uses whichever one it finds.
 
-Apps signed with a free Apple ID stop working after 7 days and need reinstalling.
+Apps signed with a free Apple ID stop working after 7 days and need reinstalling. With someone else's certificate, the app stops when it is revoked, and other apps signed with it can read what Clipp shares with its widget.
 
 ## How the widget updates
 

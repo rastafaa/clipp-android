@@ -1,5 +1,5 @@
 #include "../../Settings.h"
-#include "AppGroup.h"
+#include "SigningIdentity.h"
 
 #ifdef __APPLE__
 
@@ -18,7 +18,7 @@ static NSUserDefaults* GetSettingsStore() {
     static NSUserDefaults* store = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        store = [[NSUserDefaults alloc] initWithSuiteName:clipp::AppGroupIdentifier()];
+        store = [[NSUserDefaults alloc] initWithSuiteName:ClippAppGroupIdentifier()];
         if (store == nil) {
             store = [NSUserDefaults standardUserDefaults];
         }
@@ -46,27 +46,9 @@ static NSString* SettingsKey(const wchar_t* valueName) {
     return key;
 }
 
-static CFStringRef CopySettingsAppIdentifierPrefix() {
-    CFTypeRef value = CFBundleGetValueForInfoDictionaryKey(CFBundleGetMainBundle(), CFSTR("AppIdentifierPrefix"));
-    if (value != nullptr && CFGetTypeID(value) == CFStringGetTypeID()) {
-        CFStringRef prefix = static_cast<CFStringRef>(value);
-        if (CFStringGetLength(prefix) > 0 && CFStringFind(prefix, CFSTR("$("), 0).location == kCFNotFound) {
-            return static_cast<CFStringRef>(CFRetain(prefix));
-        }
-    }
-
-    return CFStringCreateWithCString(kCFAllocatorDefault, "2262A4CP8N.", kCFStringEncodingUTF8);
-}
-
 static CFStringRef CopySettingsKeychainAccessGroup(CFStringRef suffix) {
-    CFStringRef prefix = CopySettingsAppIdentifierPrefix();
-    CFStringRef accessGroup = CFStringCreateWithFormat(kCFAllocatorDefault,
-                                                       nullptr,
-                                                       CFSTR("%@%@"),
-                                                       prefix,
-                                                       suffix);
-    CFRelease(prefix);
-    return accessGroup;
+    return CFStringCreateWithFormat(kCFAllocatorDefault, nullptr, CFSTR("%@%@"),
+                                    (__bridge CFStringRef)ClippAppIdentifierPrefix(), suffix);
 }
 
 static CFMutableDictionaryRef CreateHostIDQuery(CFStringRef accessGroup) {

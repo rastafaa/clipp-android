@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+#import "../../src/platform/ios/SigningIdentity.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 NS_SWIFT_NAME(PeerClipKind)

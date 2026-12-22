@@ -3,6 +3,7 @@
 Settings g_settings;
 
 #include "../../../src/Settings.cpp"
+#include "../../../src/platform/ios/SigningIdentity.mm"
 #include "../../../src/platform/ios/Settings.mm"
 #include "../../../src/KeyManager.cpp"
 #include "../../../src/ClipboardHashGuard.cpp"

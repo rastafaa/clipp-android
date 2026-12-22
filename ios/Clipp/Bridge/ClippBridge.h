@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #include "../../../src/platform/uistrings.h"
+#import "../../../src/platform/ios/SigningIdentity.h"
 
 // Pulled into the app's Swift bridging header so the register types are visible to
 // SwiftUI alongside the clipboard/network bridges.

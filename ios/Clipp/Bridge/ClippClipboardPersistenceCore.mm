@@ -22,7 +22,7 @@
 #include "../../../src/Logger.h"
 #include "../../../src/NetworkDefs.h"
 #include "../../../src/platform/DataPaths.h"
-#include "../../../src/platform/ios/AppGroup.h"
+#include "../../../src/platform/ios/SigningIdentity.h"
 
 #include <algorithm>
 #include <chrono>
@@ -198,7 +198,7 @@ void ActivityDirtyWatcher(const ClipboardActivityUpdate&, void*) {
 bool InboxDirectoryPath(std::string& outDir, bool create) {
     @autoreleasepool {
         NSURL* container = [NSFileManager.defaultManager
-            containerURLForSecurityApplicationGroupIdentifier:clipp::AppGroupIdentifier()];
+            containerURLForSecurityApplicationGroupIdentifier:ClippAppGroupIdentifier()];
         if (container == nil) {
             return false;
         }

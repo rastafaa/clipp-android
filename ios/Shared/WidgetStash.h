@@ -4,7 +4,7 @@
 
 #include "../../src/ClipboardPersistence.h"
 #include "../../src/KeyManager.h"
-#include "../../src/platform/ios/AppGroup.h"
+#include "../../src/platform/ios/SigningIdentity.h"
 
 #include <algorithm>
 #include <string>
@@ -19,7 +19,7 @@ namespace WidgetStash {
 
 inline NSString* Directory() {
     NSURL* container = [NSFileManager.defaultManager
-        containerURLForSecurityApplicationGroupIdentifier:clipp::AppGroupIdentifier()];
+        containerURLForSecurityApplicationGroupIdentifier:ClippAppGroupIdentifier()];
     const std::wstring fingerprint = g_keyManager.GetNetworkFingerprintHash();
     if (container == nil || fingerprint.size() < 8) {
         return nil;
