@@ -2,9 +2,9 @@
 //  WidgetSnapshot.swift
 //  Clipp
 //
-//  What the widget shows: a small list both the app and the widget extension write
-//  to the app group. The app publishes its history as it changes; the extension
-//  merges in what it fetches from nearby devices when the app isn't running.
+//  What the widget and the keyboard show: a small list in the app group. The app
+//  publishes its history as it changes; the extensions merge in what they fetch from
+//  nearby devices when the app isn't running.
 //
 
 import Foundation
@@ -45,7 +45,7 @@ nonisolated struct WidgetSnapshot: Codable, Sendable {
         case partial
     }
 
-    static let limit = 8
+    static let limit = 20
 
     var clips: [WidgetClip] = []
     // Last time the list was confirmed against the app or a nearby device.

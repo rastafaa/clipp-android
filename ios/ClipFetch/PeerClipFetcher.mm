@@ -1,4 +1,6 @@
-#import "ClippWidgetBridge.h"
+#import "PeerClipFetcher.h"
+
+#import <UIKit/UIKit.h>
 
 #include "../../src/ClipboardActivityStore.h"
 #include "../../src/ClipboardPersistence.h"
@@ -16,6 +18,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 // Item classification (link / private / image, and masking) comes from the same code
 // the app's own list uses.
@@ -27,8 +30,8 @@ extern KeyManager g_keyManager;
 
 namespace {
 
-// Widget extensions are killed at ~30 MB. Receiving, sealing and thumbnailing an item
-// takes several times its size.
+// Widget extensions are killed at ~30 MB, keyboards at around twice that. Receiving,
+// sealing and thumbnailing an item takes several times its size.
 constexpr uint32_t kMaxItemBytes = 2u * 1024u * 1024u;
 constexpr auto kBrowseFor = std::chrono::milliseconds(2500);
 constexpr auto kIoIdle = std::chrono::seconds(5);
@@ -46,14 +49,6 @@ bool KindOf(ClipboardActivityPayloadKind kind, CLPPeerClipKind& out) {
     case ClipboardActivityPayloadKind::Link:        out = CLPPeerClipKindLink; return true;
     case ClipboardActivityPayloadKind::Image:       out = CLPPeerClipKindImage; return true;
     default:                                        return false;  // nothing to copy
-    }
-}
-
-void Stash(const ClipboardPayload& payload, NSString* directory, NSString* guid,
-           const ClipboardPersistence::SealKey& key) {
-    NSString* path = [directory stringByAppendingPathComponent:[guid stringByAppendingString:@".bin"]];
-    if (![NSFileManager.defaultManager fileExistsAtPath:path]) {
-        ClipboardPersistence::SaveInboxItemFile(path.UTF8String, payload, key);
     }
 }
 
@@ -91,16 +86,7 @@ void Stash(const ClipboardPayload& payload, NSString* directory, NSString* guid,
     }
     signal(SIGPIPE, SIG_IGN);
 
-    ClipboardPersistence::SealKey key{};
-    NSString* stash = WidgetStash::SealKey(key) ? WidgetStash::Directory() : nil;
-    if (stash != nil
-        && ![NSFileManager.defaultManager createDirectoryAtPath:stash
-                                    withIntermediateDirectories:YES
-                                                     attributes:nil
-                                                          error:nil]) {
-        stash = nil;
-    }
-
+    const WidgetStash::Writer stash;
     const std::string localName = clipp::GetLocalPeerDisplayName("iPhone", CryptoChannel::HOSTNAME_MAX_BYTES);
     const RecentBatch::Request request{ static_cast<uint8_t>(limit), kMaxItemBytes };
     const auto result = OneShot::FetchRecent(request, localHostId, localName, kBrowseFor, kIoIdle,
@@ -128,12 +114,9 @@ void Stash(const ClipboardPayload& payload, NSString* directory, NSString* guid,
                 }
                 onClip(clip);
                 clip.imageData = nil;
-                if (stash != nil) {
-                    Stash(*payload, stash, clip.eventGuid, key);
-                }
+                stash.Save(*payload, clip.eventGuid);
             }
         });
-    sodium_memzero(key.data(), key.size());
 
     switch (result) {
     case OneShot::RecentFetch::Batch:       return CLPPeerFetchResultBatch;
@@ -144,16 +127,31 @@ void Stash(const ClipboardPayload& payload, NSString* directory, NSString* guid,
 }
 
 + (void)pruneStashKeeping:(NSSet<NSString*>*)eventGuids {
-    NSString* stash = WidgetStash::Directory();
-    if (stash == nil) {
-        return;
+    WidgetStash::Prune(eventGuids);
+}
+
++ (NSString*)textForEventGuid:(NSString*)eventGuid {
+    const auto payload = WidgetStash::Load(eventGuid);
+    const std::vector<unsigned char>* bytes =
+        payload && payload->meta.formatId == CLIPP_FORMAT_UTF8 ? payload->TryGetUncompressedBytes() : nullptr;
+    if (bytes == nullptr) {
+        return nil;
     }
-    NSFileManager* files = NSFileManager.defaultManager;
-    for (NSString* name in [files contentsOfDirectoryAtPath:stash error:nil]) {
-        if (![eventGuids containsObject:name.stringByDeletingPathExtension]) {
-            [files removeItemAtPath:[stash stringByAppendingPathComponent:name] error:nil];
-        }
+    const size_t length = !bytes->empty() && bytes->back() == '\0' ? bytes->size() - 1 : bytes->size();
+    return [[NSString alloc] initWithBytes:bytes->data() length:length encoding:NSUTF8StringEncoding];
+}
+
++ (BOOL)copyImageForEventGuid:(NSString*)eventGuid {
+    const auto payload = WidgetStash::Load(eventGuid);
+    if (!payload || !IsClippImageFormat(payload->meta.formatId)) {
+        return NO;
     }
+    const auto& bytes = payload->EncodedBytes();  // images are stored uncompressed
+    NSString* type = payload->meta.formatId == CLIPP_FORMAT_JPEG ? @"public.jpeg" : @"public.png";
+    // localOnly for the same reason as the app's own copies: see CLPIOSPublishAndBroadcast.
+    [UIPasteboard.generalPasteboard setItems:@[ @{ type: [NSData dataWithBytes:bytes.data() length:bytes.size()] } ]
+                                     options:@{ UIPasteboardOptionLocalOnly: @YES }];
+    return YES;
 }
 
 + (NSTimeInterval)historyMaxAge {

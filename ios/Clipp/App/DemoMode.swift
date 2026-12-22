@@ -3,8 +3,8 @@
 //  Clipp
 //
 //  Debug builds launched with -ClippDemo show sample items instead of the setup
-//  screen, with -ClippDemoImage an open image as well, and with -ClippDemoWidget the
-//  widget's layouts. CI takes its screenshots this way.
+//  screen, with -ClippDemoImage an open image as well, and with -ClippDemoWidget or
+//  -ClippDemoKeyboard the extensions' layouts. CI takes its screenshots this way.
 //
 
 #if DEBUG
@@ -15,9 +15,26 @@ enum DemoMode {
     static let isOn = has("-ClippDemo") || opensImage
     static let opensImage = has("-ClippDemoImage")
     static let showsWidget = has("-ClippDemoWidget")
+    static let showsKeyboard = has("-ClippDemoKeyboard")
 
     private static func has(_ argument: String) -> Bool {
         ProcessInfo.processInfo.arguments.contains(argument)
+    }
+
+    static func follow(_ show: (WidgetSnapshot) -> Void) async {
+        let start = Date()
+        ClipboardActivityBridge.addDemoItems()
+        WidgetPublisher().publish(
+            ClipboardActivityBridge.recentItems().sorted { $0.timestamp > $1.timestamp },
+            from: .complete
+        )
+        // Earlier launches left a snapshot behind; wait for this one's.
+        var snapshot = WidgetSnapshot()
+        while !Task.isCancelled, (snapshot.synced ?? .distantPast) < start {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            snapshot = WidgetSnapshot.load()
+        }
+        show(snapshot)
     }
 }
 
@@ -36,19 +53,7 @@ struct DemoWidgetGallery: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color(.systemGray3))
-        .task {
-            let start = Date()
-            ClipboardActivityBridge.addDemoItems()
-            WidgetPublisher().publish(
-                ClipboardActivityBridge.recentItems().sorted { $0.timestamp > $1.timestamp },
-                from: .complete
-            )
-            // Earlier launches left a snapshot behind; wait for this one's.
-            while !Task.isCancelled, (snapshot.synced ?? .distantPast) < start {
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                snapshot = WidgetSnapshot.load()
-            }
-        }
+        .task { await DemoMode.follow { snapshot = $0 } }
     }
 
     private func widget(_ family: WidgetFamily, width: CGFloat, height: CGFloat) -> some View {
@@ -61,6 +66,21 @@ struct DemoWidgetGallery: View {
         .padding(16)
         .frame(width: width, height: height)
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+@available(iOS 17.0, *)
+struct DemoKeyboardGallery: View {
+    @State private var snapshot = WidgetSnapshot()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer()
+            ClipsKeyboardView(clips: snapshot.clips, onClip: { _ in }, onKey: { _ in })
+                .frame(height: 290)
+                .background(Color(.systemGray5))
+        }
+        .task { await DemoMode.follow { snapshot = $0 } }
     }
 }
 #endif

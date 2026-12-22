@@ -12,10 +12,11 @@ set -euo pipefail
 #     (pbxproj is CODE_SIGN_STYLE=Automatic with the team baked in); the API
 #     key only lets xcodebuild refresh dev profiles, which any key role may.
 #   - The EXPORT re-signs for distribution MANUALLY: the Apple Distribution
-#     identity in the keychain + the three iOS App Store provisioning profiles
+#     identity in the keychain + the four iOS App Store provisioning profiles
 #     pointed at by APPLE_IOS_CLIPP_PROVISIONING_PROFILE (app),
-#     APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE (share extension) and
-#     APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE (widget). Cloud signing
+#     APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE (share extension),
+#     APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE (widget) and
+#     APPLE_IOS_CLIPPKEYBOARD_PROVISIONING_PROFILE (keyboard). Cloud signing
 #     is NOT used here: minting profiles on the fly needs an Admin-role API
 #     key ("Cloud signing permission error"), which we deliberately avoid.
 #   - The API key trio authenticates the UPLOAD only (any role works).
@@ -46,12 +47,14 @@ APP_BUNDLE_ID="$(cat ios/Config/Identity.xcconfig ios/Config/Identity.local.xcco
     | sed -n 's/^CLIPP_BUNDLE_ID *= *//p' | tail -1)"
 APPEX_BUNDLE_ID="$APP_BUNDLE_ID.ShareExtension"
 WIDGET_BUNDLE_ID="$APP_BUNDLE_ID.Widget"
+KEYBOARD_BUNDLE_ID="$APP_BUNDLE_ID.Keyboard"
 
 # App-scoped profile env names (see build_macos_mas.sh for the rationale: a
 # shared env name once shipped the wrong app's profile, ITMS-90286).
 APP_PROFILE="${APPLE_IOS_CLIPP_PROVISIONING_PROFILE:-}"
 APPEX_PROFILE="${APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE:-}"
 WIDGET_PROFILE="${APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE:-}"
+KEYBOARD_PROFILE="${APPLE_IOS_CLIPPKEYBOARD_PROVISIONING_PROFILE:-}"
 # The distribution identity to sign with. Override only if your certificate
 # predates the unified naming (e.g. "iPhone Distribution: ...").
 SIGNING_IDENTITY="${APPLE_CODESIGN_IDENTITY_IOS:-Apple Distribution}"
@@ -60,13 +63,14 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") --version W.X.Y.Z [--clean] [--skip-vcpkg] [--upload]
 
-Archives the Clipp iOS app (app + share extension + widget) for the App Store and
+Archives the Clipp iOS app (app + share extension + widget + keyboard) for the App Store and
 exports a signed .ipa (or uploads it with --upload). Always Release.
 
 Requires in env:
   APPLE_IOS_CLIPP_PROVISIONING_PROFILE    (path to the app's iOS App Store .mobileprovision)
   APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE  (path to the share extension's .mobileprovision)
   APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE  (path to the widget's .mobileprovision)
+  APPLE_IOS_CLIPPKEYBOARD_PROVISIONING_PROFILE  (path to the keyboard's .mobileprovision)
   APPLE_API_KEY_PATH                      (path to AuthKey_XXXX.p8)
   APPLE_API_KEY_ID                        (10-char key id)
   APPLE_API_ISSUER_ID                     (issuer UUID)
@@ -111,14 +115,15 @@ if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "[!] Fatal: --version must be W.X.Y.Z (4 dot-separated non-negative integers); got '$VERSION'" >&2
     exit 2
 fi
-if [[ -z "$APP_PROFILE" || -z "$APPEX_PROFILE" || -z "$WIDGET_PROFILE" ]]; then
-    echo "[!] Fatal: APPLE_IOS_CLIPP_PROVISIONING_PROFILE, APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE and" >&2
-    echo "    APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE are all required (paths to the iOS App Store" >&2
-    echo "    .mobileprovision files for $APP_BUNDLE_ID, $APPEX_BUNDLE_ID" >&2
-    echo "    and $WIDGET_BUNDLE_ID; App Groups rules out a wildcard profile)." >&2
+if [[ -z "$APP_PROFILE" || -z "$APPEX_PROFILE" || -z "$WIDGET_PROFILE" || -z "$KEYBOARD_PROFILE" ]]; then
+    echo "[!] Fatal: APPLE_IOS_CLIPP_PROVISIONING_PROFILE, APPLE_IOS_CLIPPSE_PROVISIONING_PROFILE," >&2
+    echo "    APPLE_IOS_CLIPPWIDGET_PROVISIONING_PROFILE and APPLE_IOS_CLIPPKEYBOARD_PROVISIONING_PROFILE" >&2
+    echo "    are all required (paths to the iOS App Store .mobileprovision files for" >&2
+    echo "    $APP_BUNDLE_ID, $APPEX_BUNDLE_ID, $WIDGET_BUNDLE_ID" >&2
+    echo "    and $KEYBOARD_BUNDLE_ID; App Groups rules out a wildcard profile)." >&2
     exit 2
 fi
-for p in "$APP_PROFILE" "$APPEX_PROFILE" "$WIDGET_PROFILE"; do
+for p in "$APP_PROFILE" "$APPEX_PROFILE" "$WIDGET_PROFILE" "$KEYBOARD_PROFILE"; do
     if [[ ! -f "$p" ]]; then
         echo "[!] Fatal: provisioning profile path does not point at a readable file: $p" >&2
         exit 2
@@ -212,6 +217,8 @@ install_profile "$APPEX_PROFILE" "$APPEX_BUNDLE_ID" "share-extension"
 APPEX_PROFILE_NAME="$INSTALLED_PROFILE_NAME"
 install_profile "$WIDGET_PROFILE" "$WIDGET_BUNDLE_ID" "widget"
 WIDGET_PROFILE_NAME="$INSTALLED_PROFILE_NAME"
+install_profile "$KEYBOARD_PROFILE" "$KEYBOARD_BUNDLE_ID" "keyboard"
+KEYBOARD_PROFILE_NAME="$INSTALLED_PROFILE_NAME"
 
 # Upload-only auth (any API-key role). The archive step additionally gets
 # -allowProvisioningUpdates so automatic DEV signing can refresh profiles;
@@ -249,6 +256,7 @@ fi
 ARCHIVED_APP="$ARCHIVE_PATH/Products/Applications/Clipp.app"
 ARCHIVED_APPEX="$ARCHIVED_APP/PlugIns/ClippShareExtension.appex"
 ARCHIVED_WIDGET="$ARCHIVED_APP/PlugIns/ClippWidget.appex"
+ARCHIVED_KEYBOARD="$ARCHIVED_APP/PlugIns/ClippKeyboard.appex"
 
 # The bundle-id assumptions above must hold for the archived products too, and
 # the share extension must actually be embedded.
@@ -271,6 +279,11 @@ if [[ "$ARCHIVED_WIDGET_BUNDLE_ID" != "$WIDGET_BUNDLE_ID" ]]; then
     echo "[!] Fatal: archived widget bundle id '$ARCHIVED_WIDGET_BUNDLE_ID' != expected '$WIDGET_BUNDLE_ID'." >&2
     exit 1
 fi
+ARCHIVED_KEYBOARD_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ARCHIVED_KEYBOARD/Info.plist")"
+if [[ "$ARCHIVED_KEYBOARD_BUNDLE_ID" != "$KEYBOARD_BUNDLE_ID" ]]; then
+    echo "[!] Fatal: archived keyboard bundle id '$ARCHIVED_KEYBOARD_BUNDLE_ID' != expected '$KEYBOARD_BUNDLE_ID'." >&2
+    exit 1
+fi
 
 # Belt-and-braces: the privacy manifest must sit at the app bundle root for
 # App Store validation; cheaper to fail here. It lives in the Clipp
@@ -285,7 +298,7 @@ fi
 # The plists reference $(MARKETING_VERSION)/$(CURRENT_PROJECT_VERSION); assert
 # the command-line overrides actually landed in ALL bundles (App Store
 # validation also requires their CFBundleShortVersionStrings to match).
-for bundle in "$ARCHIVED_APP" "$ARCHIVED_APPEX" "$ARCHIVED_WIDGET"; do
+for bundle in "$ARCHIVED_APP" "$ARCHIVED_APPEX" "$ARCHIVED_WIDGET" "$ARCHIVED_KEYBOARD"; do
     got_full="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")"
     got_short="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")"
     if [[ "$got_full" != "$VERSION" || "$got_short" != "${VERSION%.*}" ]]; then
@@ -293,7 +306,7 @@ for bundle in "$ARCHIVED_APP" "$ARCHIVED_APPEX" "$ARCHIVED_WIDGET"; do
         exit 1
     fi
 done
-echo "[*] Archive stamped ${VERSION%.*} / $VERSION (app + share extension + widget)."
+echo "[*] Archive stamped ${VERSION%.*} / $VERSION (app + share extension + widget + keyboard)."
 
 if [[ "$upload" == "1" ]]; then
     DESTINATION="upload"
@@ -323,6 +336,8 @@ cat > "$EXPORT_OPTIONS" <<EOF
         <string>$APPEX_PROFILE_NAME</string>
         <key>$WIDGET_BUNDLE_ID</key>
         <string>$WIDGET_PROFILE_NAME</string>
+        <key>$KEYBOARD_BUNDLE_ID</key>
+        <string>$KEYBOARD_PROFILE_NAME</string>
     </dict>
     <key>uploadSymbols</key>
     <true/>

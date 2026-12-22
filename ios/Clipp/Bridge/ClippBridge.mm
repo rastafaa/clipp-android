@@ -854,19 +854,6 @@ std::shared_ptr<const ClipboardPayload> FindInHistory(NSString* eventGuid) {
     return nullptr;
 }
 
-std::shared_ptr<const ClipboardPayload> FindInWidgetStash(NSString* eventGuid) {
-    NSString* directory = WidgetStash::Directory();
-    ClipboardPersistence::SealKey key{};
-    if (directory == nil || !WidgetStash::SealKey(key)) {
-        return nullptr;
-    }
-    NSString* path = [directory stringByAppendingPathComponent:[eventGuid stringByAppendingString:@".bin"]];
-    auto payload = std::make_shared<ClipboardPayload>();
-    const auto result = ClipboardPersistence::LoadInboxItemFile(path.UTF8String, key, *payload);
-    sodium_memzero(key.data(), key.size());
-    return result == ClipboardPersistence::LoadResult::Loaded ? payload : nullptr;
-}
-
 }  // namespace
 
 @implementation CLPClipboardActivityBridge
@@ -901,10 +888,26 @@ std::shared_ptr<const ClipboardPayload> FindInWidgetStash(NSString* eventGuid) {
 + (NSString*)copyEventGuid:(NSString*)eventGuid error:(NSError**)error {
     auto payload = FindInHistory(eventGuid);
     if (!payload) {
-        payload = FindInWidgetStash(eventGuid);
+        payload = WidgetStash::Load(eventGuid);
     }
     const uint64_t itemID = ReshareItem(payload, error);
     return itemID != 0 ? ActivityIdentifier(itemID) : nil;
+}
+
++ (void)stashEventGuids:(NSArray<NSString*>*)eventGuids {
+    // Loading one takes a few times its size, and keyboards have little memory.
+    constexpr size_t kMaxBytes = 8u * 1024u * 1024u;
+    const WidgetStash::Writer stash;
+    for (NSString* guid in eventGuids) {
+        if (!stash.Needs(guid)) {
+            continue;
+        }
+        const auto payload = FindInHistory(guid);
+        if (payload && payload->EncodedBytes().size() <= kMaxBytes) {
+            stash.Save(*payload, guid);
+        }
+    }
+    WidgetStash::Prune([NSSet setWithArray:eventGuids]);
 }
 
 #if DEBUG

@@ -47,10 +47,17 @@ NS_SWIFT_NAME(PeerClipFetcher)
 + (CLPPeerFetchResult)fetchWithLimit:(NSInteger)limit
                               onClip:(void (NS_NOESCAPE ^)(CLPPeerClip* clip))onClip NS_SWIFT_NAME(fetch(limit:onClip:));
 
-// Deletes stashed payloads for clips the widget no longer shows.
+// Deletes stashed payloads for clips no longer in the snapshot.
 + (void)pruneStashKeeping:(NSSet<NSString*>*)eventGuids NS_SWIFT_NAME(pruneStash(keeping:));
 
-// The user's history age limit, which the widget honors too. 0 = no limit.
+// The full text of a clip, unmasked. nil if it isn't stashed, or isn't text.
++ (nullable NSString*)textForEventGuid:(NSString*)eventGuid NS_SWIFT_NAME(text(for:));
+
+// Puts a stashed image on the clipboard, as the original file. From a keyboard, that
+// takes Full Access.
++ (BOOL)copyImageForEventGuid:(NSString*)eventGuid NS_SWIFT_NAME(copyImage(for:));
+
+// The user's history age limit, which holds here too. 0 = no limit.
 + (NSTimeInterval)historyMaxAge;
 
 @end

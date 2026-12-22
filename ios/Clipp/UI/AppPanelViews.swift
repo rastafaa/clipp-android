@@ -442,6 +442,7 @@ private struct NetworkKeyStatusCard: View {
 }
 
 private struct SettingsPanelView: View {
+    @Environment(\.openURL) private var openURL
     @StateObject private var model = SettingsViewModel()
     @State private var confirmingHostIDReset = false
 
@@ -494,6 +495,18 @@ private struct SettingsPanelView: View {
                 if model.privacyStatusMessage != nil {
                     SettingsStatusText(message: model.privacyStatusMessage, isError: model.privacyStatusIsError)
                 }
+            }
+
+            Section {
+                Button {
+                    openURL(URL(string: UIApplication.openSettingsURLString)!)
+                } label: {
+                    Label("Set Up Keyboard", systemImage: "keyboard")
+                }
+            } header: {
+                Text("Keyboard")
+            } footer: {
+                Text("Types your clips into any app. Under Keyboards, turn on Clipp and Allow Full Access.")
             }
 
             Section {

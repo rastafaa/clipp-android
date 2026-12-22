@@ -131,7 +131,9 @@ jobs:
             "$app/PrivacyInfo.xcprivacy" \
             "$app/PlugIns/ClippShareExtension.appex/ClippShareExtension" \
             "$app/PlugIns/ClippWidget.appex/ClippWidget" \
-            "$app/PlugIns/ClippWidget.appex/PrivacyInfo.xcprivacy"
+            "$app/PlugIns/ClippWidget.appex/PrivacyInfo.xcprivacy" \
+            "$app/PlugIns/ClippKeyboard.appex/ClippKeyboard" \
+            "$app/PlugIns/ClippKeyboard.appex/PrivacyInfo.xcprivacy"
           do
             if [[ ! -e "$path" ]]; then
               echo "Missing expected bundle path: $path" >&2

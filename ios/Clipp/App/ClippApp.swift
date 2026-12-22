@@ -14,6 +14,8 @@ struct ClippApp: App {
             #if DEBUG
             if DemoMode.showsWidget, #available(iOS 17.0, *) {
                 DemoWidgetGallery()
+            } else if DemoMode.showsKeyboard, #available(iOS 17.0, *) {
+                DemoKeyboardGallery()
             } else {
                 ContentView()
             }

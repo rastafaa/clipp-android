@@ -83,6 +83,9 @@ NS_SWIFT_NAME(ClipboardActivityBridge)
 // app yet, from what the widget fetched. Returns the item's `identifier`.
 + (nullable NSString*)copyEventGuid:(NSString*)eventGuid
                               error:(NSError**)error NS_SWIFT_NAME(copy(eventGuid:));
+// Leaves the full content of these history items where the keyboard can read it, and
+// deletes what it was left before.
++ (void)stashEventGuids:(NSArray<NSString*>*)eventGuids NS_SWIFT_NAME(stash(eventGuids:));
 #if DEBUG
 // Fills the history with sample items, for screenshots.
 + (void)addDemoItems;

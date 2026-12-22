@@ -49,6 +49,8 @@ struct ClipsProvider: TimelineProvider {
     // iOS grants a widget roughly 40-70 refreshes a day, so in practice this is a
     // floor: expect every 15-60 minutes, more often for widgets that get looked at.
     private static let refreshInterval: TimeInterval = 15 * 60
+    // As many as the largest widget shows, and one to spare.
+    static let clipCount = 8
 
     func placeholder(in context: Context) -> ClipsEntry {
         ClipsEntry(date: Date(), snapshot: .sample)
@@ -60,7 +62,7 @@ struct ClipsProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ClipsEntry>) -> Void) {
-        ClipRefresher.refresh(force: false) { snapshot in
+        ClipRefresher.refresh(limit: Self.clipCount, reuseWithin: 60) { snapshot in
             let now = Date()
             completion(Timeline(
                 entries: [ClipsEntry(date: now, snapshot: snapshot)],
@@ -77,77 +79,8 @@ struct RefreshClipsIntent: AppIntent {
     static let isDiscoverable = false
 
     func perform() async throws -> some IntentResult {
-        await withCheckedContinuation { continuation in
-            ClipRefresher.refresh(force: true) { _ in continuation.resume() }
-        }
+        _ = await ClipRefresher.refresh(limit: ClipsProvider.clipCount)
         return .result()
-    }
-}
-
-enum ClipRefresher {
-    private static let queue = DispatchQueue(label: "clipp.widget.refresh", qos: .userInitiated)
-    private static let reuseWithin: TimeInterval = 60
-
-    // Pulls from nearby devices, unless the app or another widget just did.
-    static func refresh(force: Bool, completion: @escaping @Sendable (WidgetSnapshot) -> Void) {
-        queue.async {
-            let stored = WidgetSnapshot.load()
-            if !force, let checked = stored.checked, abs(checked.timeIntervalSinceNow) < reuseWithin {
-                completion(stored)
-                return
-            }
-            completion(fetch())
-        }
-    }
-
-    private static func fetch() -> WidgetSnapshot {
-        var incoming: [String: WidgetClip] = [:]
-        let result = PeerClipFetcher.fetch(limit: WidgetSnapshot.limit) { clip in
-            incoming[clip.eventGuid] = WidgetClip(clip)
-        }
-        if result == .unpaired {
-            // The clips belonged to a group this phone has left.
-            let empty = WidgetSnapshot()
-            empty.save()
-            return empty
-        }
-
-        // Reload: the app may have published while the network was busy.
-        var snapshot = WidgetSnapshot.load()
-        let now = Date()
-        snapshot.checked = now
-        if result == .batch || result == .newest {
-            snapshot.synced = now
-        }
-        snapshot.merge(
-            Array(incoming.values),
-            from: result == .batch ? .peerBatch : .partial,
-            maxAge: PeerClipFetcher.historyMaxAge(),
-            now: now
-        )
-        snapshot.save()
-        PeerClipFetcher.pruneStash(keeping: Set(snapshot.clips.map(\.id)))
-        return snapshot
-    }
-}
-
-private extension WidgetClip {
-    init(_ clip: PeerClip) {
-        let kind: Kind = switch clip.kind {
-        case .privateText: .privateText
-        case .link: .link
-        case .image: .image
-        default: .text
-        }
-        self.init(
-            id: clip.eventGuid,
-            kind: kind,
-            device: clip.deviceName,
-            date: clip.timestamp,
-            preview: String(clip.previewText.prefix(Self.previewLimit)),
-            fromThisDevice: clip.fromThisDevice,
-            thumbnail: clip.imageData.flatMap { ImageThumbnail.jpeg(from: $0, maxPixelSize: Self.thumbnailPixels) }
-        )
     }
 }
 

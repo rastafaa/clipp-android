@@ -30,6 +30,7 @@ sign() {
 }
 sign "$APP/PlugIns/ClippShareExtension.appex" ios/ClippShareExtension/ClippShareExtension.entitlements
 sign "$APP/PlugIns/ClippWidget.appex" ios/ClippWidget/ClippWidget.entitlements
+sign "$APP/PlugIns/ClippKeyboard.appex" ios/ClippKeyboard/ClippKeyboard.entitlements
 sign "$APP" ios/Clipp/Clipp.entitlements
 codesign --verify --deep --strict "$APP"
 

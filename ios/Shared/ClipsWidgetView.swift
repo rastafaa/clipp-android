@@ -193,16 +193,5 @@ private struct ClipIcon: View {
 
 private extension WidgetClip {
     var title: String { kind == .image ? "Image" : preview }
-
-    var symbolName: String {
-        switch kind {
-        case .text: "text.alignleft"
-        case .privateText: "lock.fill"
-        case .link: "link"
-        case .image: "photo"
-        }
-    }
-
-    var thumbnailImage: UIImage? { thumbnail.flatMap(UIImage.init(data:)) }
 }
 #endif

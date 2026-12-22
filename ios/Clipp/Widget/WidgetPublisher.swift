@@ -2,8 +2,8 @@
 //  WidgetPublisher.swift
 //  Clipp
 //
-//  Hands the newest clips to the home screen widget while the app is running. With the
-//  app closed, the widget extension fetches from nearby devices itself.
+//  Hands the newest clips to the widget and the keyboard while the app is running. With
+//  the app closed, they fetch from nearby devices themselves.
 //
 
 import Foundation
@@ -44,6 +44,7 @@ final class WidgetPublisher {
             snapshot.checked = now
         }
         snapshot.save()
+        ClipboardActivityBridge.stash(eventGuids: snapshot.clips.map(\.id))
         if snapshot.clips != before || (source == .complete && wasStale) {
             WidgetCenter.shared.reloadAllTimelines()
         }
