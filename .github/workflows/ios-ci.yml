@@ -149,15 +149,13 @@ jobs:
         timeout-minutes: 20
         run: |
           xcrun simctl list devices available
-          xcrun simctl help
-          xcrun simctl help ui || true
           duo=()
           xcrun simctl list devices available | grep -q "iPhone Duo" && duo=("iPhone Duo")
           ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots ${duo[@]+"${duo[@]}"} "iPad mini (A17 Pro)" "iPhone 17"
 
       # TEMPORARY: small previews in the log, readable where artifacts aren't.
       - name: Preview screenshots
-        if: matrix.sdk == 'simulator'
+        if: matrix.sdk == 'simulator' && !cancelled()
         run: |
           for f in screenshots/*.png; do
             sips -Z 1300 -s format jpeg -s formatOptions 60 "$f" --out preview.jpg > /dev/null
