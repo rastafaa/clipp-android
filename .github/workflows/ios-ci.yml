@@ -8,19 +8,23 @@ on:
     branches:
       - master
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label. macos-latest still compiles everything, but has no iPhone Duo.
+        default: xcode-27
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-ci-${{ github.ref }}
+  group: ios-ci-${{ github.ref }}-${{ inputs.runner }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: iOS ${{ matrix.sdk }} build
     # Xcode 27.1+: the SDK that lays the app out edge to edge on iPhone Duo.
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     strategy:
       fail-fast: false
       matrix:
@@ -147,7 +151,9 @@ jobs:
           xcrun simctl list devices available
           xcrun simctl help
           xcrun simctl help ui || true
-          ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots "iPhone Duo" "iPad mini (A17 Pro)"
+          duo=()
+          xcrun simctl list devices available | grep -q "iPhone Duo" && duo=("iPhone Duo")
+          ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots ${duo[@]+"${duo[@]}"} "iPad mini (A17 Pro)"
 
       - name: Upload screenshots
         if: matrix.sdk == 'simulator' && !cancelled()
