@@ -52,6 +52,8 @@ private struct MainView: View {
     // narrow, so clips fill the width as a grid and open in a sheet.
     private var showsPane: Bool { isWide && !isUpright }
     private var showsGrid: Bool { isWide && isUpright }
+    // showsPane for a closing sheet: its binding still holds the layout it opened in.
+    @State private var paneIsShown = false
 
     var body: some View {
         layout
@@ -110,6 +112,7 @@ private struct MainView: View {
             .task {
                 await observeRegisters()
             }
+            .onChange(of: showsPane) { paneIsShown = $0 }
             .onChange(of: selectedTab) { tab in
                 if tab == .registers {
                     registersModel.refresh()
@@ -296,14 +299,14 @@ private struct MainView: View {
         Binding(
             get: { showsPane || selectedTab != .clipboard ? nil : inspectedClip },
             // Gaining the pane also closes the sheet; the item then moves there.
-            set: { if $0 == nil && !showsPane { inspectedClipID = nil } }
+            set: { if $0 == nil && !paneIsShown { inspectedClipID = nil } }
         )
     }
 
     private var sheetRegister: Binding<RegisterRowItem?> {
         Binding(
             get: { showsPane || selectedTab != .registers ? nil : inspectedRegister },
-            set: { if $0 == nil && !showsPane { inspectedRegisterName = nil } }
+            set: { if $0 == nil && !paneIsShown { inspectedRegisterName = nil } }
         )
     }
 
