@@ -15,6 +15,18 @@ enum MainTab: Hashable {
 }
 
 struct ContentView: View {
+    var body: some View {
+        GeometryReader { proxy in
+            MainView(isUpright: proxy.size.height > proxy.size.width)
+        }
+        // Otherwise typing a register name would make an upright screen look sideways.
+        .ignoresSafeArea(.keyboard)
+    }
+}
+
+private struct MainView: View {
+    let isUpright: Bool
+
     @StateObject private var clipboardStream = ClipboardStreamViewModel()
     @StateObject private var registersModel = RegistersViewModel()
     @StateObject private var imageSaver = ImageSaver()
@@ -34,8 +46,12 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     // Regular width is an unfolded iPhone Duo, an iPad, or a large iPhone on its side.
-    // Open items then get their own pane instead of a sheet.
     private var isWide: Bool { horizontalSizeClass == .regular }
+
+    // Sideways, open items get their own pane. Upright, two panes would both be too
+    // narrow, so clips fill the width as a grid and open in a sheet.
+    private var showsPane: Bool { isWide && !isUpright }
+    private var showsGrid: Bool { isWide && isUpright }
 
     var body: some View {
         layout
@@ -107,15 +123,15 @@ struct ContentView: View {
     // MARK: Layout
 
     // Not a NavigationSplitView: iOS 27 floats its list over the open item in portrait.
-    // The list is the same view in both sizes, so folding and unfolding keep it where it was.
+    // The main column is the same view in every shape, so folding and turning keep its state.
     private var layout: some View {
         HStack(spacing: 0) {
             NavigationStack {
                 mainColumn
             }
-            .frame(maxWidth: isWide ? 380 : .infinity)
+            .frame(maxWidth: showsPane ? 380 : .infinity)
 
-            if isWide {
+            if showsPane {
                 Divider()
                     .ignoresSafeArea()
                 NavigationStack {
@@ -142,7 +158,7 @@ struct ContentView: View {
             } else {
                 RegistersView(model: registersModel,
                               inspectedName: $inspectedRegisterName,
-                              highlightedName: isWide ? paneRegister?.name : nil)
+                              highlightedName: showsPane ? paneRegister?.name : nil)
 
                 if let undoName = registersModel.undoName {
                     UndoRegisterBar(name: undoName) {
@@ -211,22 +227,20 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                             .padding(.top, 10)
 
-                        ForEach(clipboardStream.items) { item in
-                            ClipboardGroupView(
-                                item: item,
-                                isCopied: clipboardStream.copiedItemID == item.id,
-                                isSaved: imageSaver.savedID == item.id,
-                                isSelected: isWide && paneClip?.id == item.id,
-                                onInspect: {
-                                    inspectedClipID = item.id
-                                },
-                                onCopy: {
-                                    clipboardStream.copy(item)
-                                },
-                                onSaveImage: { data in
-                                    imageSaver.save(data, id: item.id)
+                        if showsGrid {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
+                                ForEach(clipboardStream.items) { item in
+                                    ClipboardTile(item: item, actions: actions(for: item))
                                 }
-                            )
+                            }
+                        } else {
+                            ForEach(clipboardStream.items) { item in
+                                ClipboardGroupView(
+                                    item: item,
+                                    isSelected: showsPane && paneClip?.id == item.id,
+                                    actions: actions(for: item)
+                                )
+                            }
                         }
                     } else {
                         EmptyClipboardActivityView()
@@ -247,6 +261,16 @@ struct ContentView: View {
                 clipboardStream.revealItemID = nil
             }
         }
+    }
+
+    private func actions(for item: ClipboardStreamItem) -> ClipActions {
+        ClipActions(
+            isCopied: clipboardStream.copiedItemID == item.id,
+            isSaved: imageSaver.savedID == item.id,
+            onInspect: { inspectedClipID = item.id },
+            onCopy: { clipboardStream.copy(item) },
+            onSaveImage: { data in imageSaver.save(data, id: item.id) }
+        )
     }
 
     // MARK: Open item
@@ -270,16 +294,16 @@ struct ContentView: View {
 
     private var sheetClip: Binding<ClipboardStreamItem?> {
         Binding(
-            get: { isWide || selectedTab != .clipboard ? nil : inspectedClip },
-            // Unfolding also closes the sheet; the item then moves to the pane.
-            set: { if $0 == nil && !isWide { inspectedClipID = nil } }
+            get: { showsPane || selectedTab != .clipboard ? nil : inspectedClip },
+            // Gaining the pane also closes the sheet; the item then moves there.
+            set: { if $0 == nil && !showsPane { inspectedClipID = nil } }
         )
     }
 
     private var sheetRegister: Binding<RegisterRowItem?> {
         Binding(
-            get: { isWide || selectedTab != .registers ? nil : inspectedRegister },
-            set: { if $0 == nil && !isWide { inspectedRegisterName = nil } }
+            get: { showsPane || selectedTab != .registers ? nil : inspectedRegister },
+            set: { if $0 == nil && !showsPane { inspectedRegisterName = nil } }
         )
     }
 
@@ -362,6 +386,9 @@ struct ContentView: View {
 #if DEBUG
         if DemoMode.isOn {
             ClipboardActivityBridge.addDemoItems()
+            if DemoMode.isSideways, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            }
             if DemoMode.opensImage {
                 clipboardStream.refreshActivity()
                 inspectedClipID = clipboardStream.items.first { $0.activitySourceItem?.kind == .image }?.id
@@ -891,6 +918,10 @@ private struct ClipboardStreamItem: Identifiable {
         direction == .outgoing ? .trailing : .leading
     }
 
+    var secondaryStyle: Color {
+        direction == .outgoing ? .white.opacity(0.62) : .secondary
+    }
+
     var frameAlignment: Alignment {
         direction == .outgoing ? .trailing : .leading
     }
@@ -956,14 +987,19 @@ private struct EmptyClipboardActivityView: View {
     }
 }
 
-private struct ClipboardGroupView: View {
-    let item: ClipboardStreamItem
+private struct ClipActions {
     let isCopied: Bool
     let isSaved: Bool
-    let isSelected: Bool
     let onInspect: () -> Void
     let onCopy: () -> Void
     let onSaveImage: (Data) -> Void
+}
+
+// One clip in the list: a chat-style bubble, to the right if it was copied here.
+private struct ClipboardGroupView: View {
+    let item: ClipboardStreamItem
+    let isSelected: Bool
+    let actions: ClipActions
 
     var body: some View {
         HStack(alignment: .top) {
@@ -977,15 +1013,20 @@ private struct ClipboardGroupView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
 
-                ClipboardBubble(
-                    item: item,
-                    isCopied: isCopied,
-                    isSaved: isSaved,
-                    isSelected: isSelected,
-                    onInspect: onInspect,
-                    onCopy: onCopy,
-                    onSaveImage: onSaveImage
-                )
+                VStack(alignment: .leading, spacing: 8) {
+                    ClipboardPayloadView(item: item, onInspect: actions.onInspect)
+
+                    HStack(spacing: 8) {
+                        Text(item.time)
+                            .font(.caption2)
+                            .foregroundStyle(item.secondaryStyle)
+
+                        Spacer(minLength: 12)
+
+                        ClipActionButtons(item: item, actions: actions)
+                    }
+                }
+                .clipCard(item, isSelected: isSelected)
             }
             .frame(maxWidth: 330, alignment: item.frameAlignment)
 
@@ -996,98 +1037,109 @@ private struct ClipboardGroupView: View {
     }
 }
 
-private struct ClipboardBubble: View {
+// One clip in the grid. Every tile is the same height, whatever it holds.
+private struct ClipboardTile: View {
     let item: ClipboardStreamItem
-    let isCopied: Bool
-    let isSaved: Bool
-    let isSelected: Bool
-    let onInspect: () -> Void
-    let onCopy: () -> Void
-    let onSaveImage: (Data) -> Void
+    let actions: ClipActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if item.isPrivatePlaceholder {
-                    // Placeholder rows are informational; no tap-to-inspect,
-                    // no copy-back. Nothing to inspect, nothing to copy.
-                    ClipboardPayloadView(id: item.id,
-                                         payload: item.payload,
-                                         isOutgoing: item.direction == .outgoing,
-                                         sourceMarked: item.sourceMarked)
-                } else {
-                    ClipboardPayloadView(id: item.id,
-                                         payload: item.payload,
-                                         isOutgoing: item.direction == .outgoing,
-                                         sourceMarked: item.sourceMarked)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onInspect)
-                }
-            }
-
             HStack(spacing: 8) {
-                Text(item.time)
-                    .font(.caption2)
-                    .foregroundStyle(item.direction == .outgoing ? .white.opacity(0.62) : .secondary)
+                Text("\(Text(item.deviceName).fontWeight(.semibold))  \(item.time)")
+                    .font(.caption)
+                    .foregroundStyle(item.secondaryStyle)
+                    .lineLimit(1)
 
-                Spacer(minLength: 12)
+                Spacer(minLength: 8)
 
-                if case .image(let data) = item.payload {
-                    Button {
-                        onSaveImage(data)
-                    } label: {
-                        Image(systemName: isSaved ? "checkmark" : "square.and.arrow.down")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 24)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(item.direction == .outgoing ? Color.white.opacity(0.62) : Color.secondary)
-                    .accessibilityLabel(isSaved ? "Saved to Photos" : "Save to Photos")
-                }
+                ClipActionButtons(item: item, actions: actions)
+            }
 
-                // Copy is offered in BOTH directions: an older local item isn't
-                // the live clipboard anymore, and a PRIVATE local item has no
-                // other route back at all (its long-press is peek, and masked
-                // text can't be selection-copied). Placeholders carry no content.
-                if !item.isPrivatePlaceholder {
-                    Button(action: onCopy) {
-                        Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 24, height: 24)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(item.direction == .outgoing ? Color.white.opacity(0.62) : Color.secondary)
-                    .accessibilityLabel(isCopied ? "Copied" : "Copy")
+            ClipboardPayloadView(item: item, imageHeight: nil, onInspect: actions.onInspect)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(height: 132)
+        .clipCard(item)
+    }
+}
+
+private struct ClipActionButtons: View {
+    let item: ClipboardStreamItem
+    let actions: ClipActions
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if case .image(let data) = item.payload {
+                button(actions.isSaved ? "checkmark" : "square.and.arrow.down",
+                       label: actions.isSaved ? "Saved to Photos" : "Save to Photos") {
+                    actions.onSaveImage(data)
                 }
             }
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(item.direction == .outgoing ? Color.clippInk : Color(.secondarySystemGroupedBackground))
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(item.direction == .outgoing ? .white.opacity(0.10) : .black.opacity(0.05))
-        }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
+
+            // Copy is offered in BOTH directions: an older local item isn't
+            // the live clipboard anymore, and a PRIVATE local item has no
+            // other route back at all (its long-press is peek, and masked
+            // text can't be selection-copied). Placeholders carry no content.
+            if !item.isPrivatePlaceholder {
+                button(actions.isCopied ? "checkmark" : "doc.on.doc",
+                       label: actions.isCopied ? "Copied" : "Copy",
+                       action: actions.onCopy)
             }
         }
+    }
+
+    private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .frame(width: 24, height: 24)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(item.secondaryStyle)
+        .accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    func clipCard(_ item: ClipboardStreamItem, isSelected: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let isOutgoing = item.direction == .outgoing
+        return padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .background(shape.fill(isOutgoing ? Color.clippInk : Color(.secondarySystemGroupedBackground)))
+            .overlay {
+                shape.strokeBorder(isOutgoing ? .white.opacity(0.10) : .black.opacity(0.05))
+            }
+            .overlay {
+                if isSelected {
+                    shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
     }
 }
 
 private struct ClipboardPayloadView: View {
-    let id: String
-    let payload: ClipboardPayload
-    let isOutgoing: Bool
-    let sourceMarked: Bool
+    let item: ClipboardStreamItem
+    // nil fills the space there is.
+    var imageHeight: CGFloat? = 170
+    let onInspect: () -> Void
+
+    private var isOutgoing: Bool { item.direction == .outgoing }
 
     var body: some View {
-        switch payload {
+        // Placeholder rows are informational: there is nothing to open.
+        if item.isPrivatePlaceholder {
+            PrivatePlaceholderView(isOutgoing: isOutgoing)
+        } else {
+            payload
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onInspect)
+        }
+    }
+
+    @ViewBuilder
+    private var payload: some View {
+        switch item.payload {
         case .text(let text):
             Text(text)
                 .font(.system(.callout, design: .monospaced))
@@ -1097,10 +1149,10 @@ private struct ClipboardPayloadView: View {
                 .textSelection(.enabled)
 
         case .privateText(let text):
-            PrivateLineView(text: text, isOutgoing: isOutgoing, sourceMarked: sourceMarked)
+            PrivateLineView(text: text, isOutgoing: isOutgoing, sourceMarked: item.sourceMarked)
 
         case .privatePlaceholder:
-            PrivatePlaceholderView(isOutgoing: isOutgoing)
+            EmptyView()
 
         case .link(let title, let host, let url):
             VStack(alignment: .leading, spacing: 5) {
@@ -1127,9 +1179,9 @@ private struct ClipboardPayloadView: View {
         case .image(let data):
             // An overlay, so the image fills the space there is instead of widening it.
             Color.clear
-                .frame(height: 170)
+                .frame(height: imageHeight)
                 .overlay {
-                    ClipImageView(id: id, data: data, maxPixelSize: 768, contentMode: .fill)
+                    ClipImageView(id: item.id, data: data, maxPixelSize: 768, contentMode: .fill)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
@@ -1209,7 +1261,7 @@ private struct PrivatePlaceholderView: View {
     }
 }
 
-// An open item: a sheet on a narrow screen, the right-hand pane on a wide one.
+// An open item: the right-hand pane on a wide, sideways screen, otherwise a sheet.
 private struct ClipboardInspector: View {
     let item: ClipboardStreamItem
     let isSheet: Bool
@@ -1242,8 +1294,9 @@ private struct ClipboardInspector: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(item.deviceName)
-                    .font(.caption.weight(.semibold))
+                // Not the navigation title: iPhone Duo's status icons leave no room for one.
+                Text("\(Text(item.deviceName).fontWeight(.semibold))  \(item.time)")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
 
                 ClipboardInspectPayloadView(id: item.id, payload: item.payload, sourceMarked: item.sourceMarked)
@@ -1252,7 +1305,6 @@ private struct ClipboardInspector: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(item.time)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSheet {

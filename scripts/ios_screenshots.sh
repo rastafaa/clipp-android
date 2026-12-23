@@ -34,7 +34,7 @@ print(found[-1] if found else "")' "$device")"
     xcrun simctl bootstatus "$udid" -b > /dev/null
     xcrun simctl install "$udid" "$APP"
     name="${device// /-}"
-    for mode in ClippDemo ClippDemoImage ClippDemoWidget ClippDemoKeyboard; do
+    for mode in ClippDemo ClippDemoImage ClippDemoSideways ClippDemoWidget ClippDemoKeyboard; do
         xcrun simctl launch --terminate-running-process "$udid" "$BUNDLE_ID" "-$mode"
         sleep 8
         capture "$udid" "$OUT/$name-$mode"

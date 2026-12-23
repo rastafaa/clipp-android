@@ -160,7 +160,7 @@ final class RegistersViewModel: ObservableObject {
 struct RegistersView: View {
     @ObservedObject var model: RegistersViewModel
     @Binding var inspectedName: String?
-    // The register open beside the list, on wide screens.
+    // The register open beside the list, if there is a pane.
     let highlightedName: String?
 
     @State private var renameTarget: RegisterRowItem?
@@ -349,7 +349,7 @@ private struct RegisterRowView: View {
 
 // MARK: - Detail
 
-// An open register: a sheet on a narrow screen, the right-hand pane on a wide one.
+// An open register: the right-hand pane on a wide, sideways screen, otherwise a sheet.
 struct RegisterInspector: View {
     let item: RegisterRowItem
     let isSheet: Bool
@@ -373,6 +373,10 @@ struct RegisterInspector: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Not the navigation title: iPhone Duo's status icons leave no room for one.
+                Text(item.name)
+                    .font(.title3.weight(.semibold))
+
                 HStack(spacing: 8) {
                     Text(RegisterFormat.relativeAge(item.touched))
                         .font(.caption)
@@ -392,7 +396,6 @@ struct RegisterInspector: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSheet {

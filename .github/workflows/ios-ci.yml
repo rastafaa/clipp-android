@@ -154,7 +154,7 @@ jobs:
           xcrun simctl list devices available
           duo=()
           xcrun simctl list devices available | grep -q "iPhone Duo" && duo=("iPhone Duo")
-          ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots ${duo[@]+"${duo[@]}"} "iPad mini (A17 Pro)" "iPhone 17"
+          ./scripts/ios_screenshots.sh build/ios/Build/Debug-iphonesimulator/Clipp.app screenshots ${duo[@]+"${duo[@]}"} "iPad mini (A17 Pro)" "iPhone 17 Pro Max"
 
       - name: Upload screenshots
         if: matrix.sdk == 'simulator' && !cancelled()

@@ -5,7 +5,7 @@ Upstream's iOS app plus:
 - **A widget** for the Home and Lock Screen with your newest clips. Tap one to copy it.
 - **A keyboard** with your recent clips. Tap one to type it into any app.
 - **Saving images** from the history to Photos, as the original file, and sharing them.
-- **A two-pane layout** on an unfolded iPhone Duo and on iPad: the list on one side, the open item on the other.
+- **Layouts for an unfolded iPhone Duo and iPad**: a grid of clips when upright; sideways, the list on one side and the open item on the other.
 
 It has its own bundle ID, so it installs next to the App Store version. Pair it like any other device.
 

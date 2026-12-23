@@ -3,8 +3,8 @@
 //  Clipp
 //
 //  Debug builds launched with -ClippDemo show sample items instead of the setup
-//  screen, with -ClippDemoImage an open image as well, and with -ClippDemoWidget or
-//  -ClippDemoKeyboard the extensions' layouts. CI takes its screenshots this way.
+//  screen, with -ClippDemoImage an open image as well (-ClippDemoSideways turns the
+//  phone too), and with -ClippDemoWidget or -ClippDemoKeyboard the extensions' layouts. CI takes its screenshots this way.
 //
 
 #if DEBUG
@@ -13,7 +13,8 @@ import WidgetKit
 
 enum DemoMode {
     static let isOn = has("-ClippDemo") || opensImage
-    static let opensImage = has("-ClippDemoImage")
+    static let opensImage = has("-ClippDemoImage") || isSideways
+    static let isSideways = has("-ClippDemoSideways")
     static let showsWidget = has("-ClippDemoWidget")
     static let showsKeyboard = has("-ClippDemoKeyboard")
 
